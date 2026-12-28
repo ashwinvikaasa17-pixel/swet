@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="description" content="Swet — a small photo-sharing app: sign up, post photos, like and comment.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f9ce34'/%3E%3Cstop offset='.5' stop-color='%23ee2a7b'/%3E%3Cstop offset='1' stop-color='%236228d7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='32' r='14' fill='none' stroke='white' stroke-width='5'/%3E%3Ccircle cx='46' cy='18' r='4' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Swet">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Swet — share your moments</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
@@ -52,7 +58,7 @@ img,svg{display:block;max-width:100%}
 /* ---------- top bar ---------- */
 .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px 8px 14px;background:var(--glass);border-bottom:1px solid var(--line);-webkit-backdrop-filter:saturate(1.5) blur(14px);backdrop-filter:saturate(1.5) blur(14px)}
 .brand{display:flex;align-items:center;gap:9px}
-.brand-mark{width:24px;height:24px;border-radius:8px;background:var(--grad);transform:rotate(8deg)}
+.brand-mark{display:block;width:26px;height:26px;border-radius:24%;object-fit:cover}
 .brand-name{font-weight:750;font-size:20px;letter-spacing:-.02em}
 .top-actions{display:flex;align-items:center;gap:2px}
 
@@ -232,7 +238,7 @@ img,svg{display:block;max-width:100%}
 /* ---------- auth screen ---------- */
 .auth{display:flex;flex-direction:column;gap:14px;padding:54px 22px 24px}
 .auth .logo{display:flex;align-items:center;justify-content:center;gap:12px}
-.auth .logo .mark{width:46px;height:46px;border-radius:15px;background:var(--grad);transform:rotate(8deg);display:block}
+.auth .logo .mark{width:56px;height:56px;border-radius:24%;display:block;object-fit:cover}
 .auth h1{margin:0;font-size:34px;letter-spacing:-.03em}
 .auth p.sub{margin:2px 0 6px;text-align:center;color:var(--muted);font-size:13.5px}
 .auth form{display:flex;flex-direction:column;gap:10px}
@@ -244,13 +250,63 @@ img,svg{display:block;max-width:100%}
 .auth .small{margin:0;font-size:11.5px;color:var(--muted);text-align:center}
 .loading{padding:48px 20px;text-align:center;color:var(--muted)}
 .signout{padding:6px 0 2px}
+
+/* ---------- messages ---------- */
+.conv-list{list-style:none;margin:0;padding:0}
+.conv{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.conv:hover{background:var(--chip)}
+.conv-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.conv-top{display:flex;align-items:baseline;gap:8px}
+.conv-top b{font-size:14px}
+.conv-top .when{margin-left:auto;font-size:11.5px;color:var(--muted);flex:0 0 auto}
+.conv-prev{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat{padding:0 0 120px}
+.chat-head{display:flex;align-items:center;gap:6px;padding:8px 12px 8px 4px;border-bottom:1px solid var(--line)}
+.chat-who{display:flex;align-items:center;gap:10px;min-width:0}
+.chat-who span{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.chat-who b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-who .handle{font-size:11.5px;color:var(--muted)}
+.chat-messages{display:flex;flex-direction:column;gap:6px;padding:14px 14px 8px}
+.msg{display:flex;align-items:flex-end;gap:8px}
+.msg.mine{flex-direction:row-reverse}
+.msg .bubble{max-width:76%;padding:10px 13px;border-radius:18px;background:var(--chip);font-size:14px;line-height:1.4;word-break:break-word}
+.msg.mine .bubble{background:var(--text);color:var(--bg)}
+.msg .msg-time{font-size:10.5px;color:var(--muted);flex:0 0 auto;padding-bottom:4px}
+.chat-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:44px 24px;color:var(--muted);text-align:center}
+.chat-empty img{width:64px;height:64px;border-radius:24%}
+.chat-empty b{color:var(--text);font-size:15px}
+.chat-form{position:fixed;left:50%;bottom:calc(66px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(480px,100%);display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg);border-top:1px solid var(--line);z-index:15}
+.chat-form input{flex:1;min-width:0;padding:11px 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--text);font-size:14px;outline:0}
+.chat-form input:focus{border-color:var(--muted)}
+.chat-form button{border:0;background:none;color:var(--accent);font-weight:650;font-size:14px;padding:4px 6px}
+
+/* ---------- reels ---------- */
+.reels{height:calc(100dvh - 146px);overflow-y:auto;scroll-snap-type:y mandatory;background:#000;scrollbar-width:none}
+.reels::-webkit-scrollbar{display:none}
+.reel{position:relative;height:100%;scroll-snap-align:start;background:#000;display:flex;align-items:center}
+.reel-video{width:100%;height:100%;object-fit:contain;background:#000}
+.reel-overlay{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:14px;pointer-events:none}
+.reel-overlay a{pointer-events:auto}
+.reel-side{position:absolute;right:8px;bottom:60px;display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;pointer-events:auto}
+.reel-side .icon-btn{color:#fff}
+.reel-side .icon-btn:hover{background:rgba(255,255,255,.15)}
+.reel-side .icon-btn.liked{color:var(--liked)}
+.reel-side .likes{padding:0;color:#fff;font-size:11.5px;font-weight:650;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.reel-meta{position:relative;z-index:1;max-width:74%;color:#fff}
+.reel-meta .reel-user{display:flex;align-items:center;gap:8px;font-size:13px;color:#fff;margin-bottom:5px}
+.reel-meta p{margin:0;font-size:13px;line-height:1.4;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.reel-meta a.tag,.reel-meta a.mention{color:#cfe6ff}
+.tile .play-badge{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center;color:#fff}
+.tile .play-badge svg{width:12px;height:12px}
+.install-row{display:flex;gap:8px;padding:6px 0 2px}
+.install-row .btn{flex:1;padding:9px 12px;font-size:13px}
 </style>
 </head>
 <body>
 <div class="shell">
   <header class="topbar">
     <a class="brand" href="#/home" aria-label="Swet, home">
-      <span class="brand-mark" aria-hidden="true"></span>
+      <img class="brand-mark" src="logo.png" alt="" width="26" height="26">
       <span class="brand-name">Swet</span>
     </a>
     <div class="top-actions" id="top-actions"></div>
@@ -279,7 +335,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 var CFG = window.SWET_CONFIG || {};
 var sb = createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true } });
 
-var POST_SELECT = 'id, caption, location, image_url, created_at, ' +
+var POST_SELECT = 'id, caption, location, image_url, video_url, created_at, ' +
   'author:swet_profiles!swet_posts_author_fkey(id, handle, name), ' +
   'likes:swet_likes(user_id, created_at), ' +
   'comments:swet_comments(id, text, created_at, author:swet_profiles!swet_comments_author_fkey(id, handle, name))';
@@ -287,10 +343,10 @@ var POST_SELECT = 'id, caption, location, image_url, created_at, ' +
 var ui = {
   q: '', tag: 'all', profileTab: 'posts', editing: false,
   draft: null, modalPost: null, story: null, storyTimer: null,
-  lastRoute: null, authMode: 'signin', authError: '', busy: false, publishing: false, loading: false
+  lastRoute: null, authMode: 'signin', authError: '', busy: false, publishing: false, loading: false, installPrompt: null
 };
 
-function emptyState(){ return { posts: [], profiles: [], follows: [], savedIds: new Set() }; }
+function emptyState(){ return { posts: [], profiles: [], follows: [], savedIds: new Set(), messages: [] }; }
 var state = emptyState();
 var session = null, me = null;
 
@@ -402,6 +458,8 @@ function icon(name, filled){
   else if (name === 'back') body = '<path d="M15 4.5 7.5 12 15 19.5"/>';
   else if (name === 'close') body = '<path d="M6 6l12 12M18 6 6 18"/>';
   else if (name === 'grid') body = '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>';
+  else if (name === 'play') body = '<path d="M8 5.2v13.6L19 12z"/>';
+  else if (name === 'reels') body = '<rect x="3.3" y="3.3" width="17.4" height="17.4" rx="5"/><path d="m10.2 8.5 5.8 3.5-5.8 3.5z"/>';
   return '<svg viewBox="0 0 24 24" fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
 }
 
@@ -436,6 +494,7 @@ function likesText(p){
   return fmt(n) + (n === 1 ? ' like' : ' likes');
 }
 function mediaHtml(p){
+  if (p.video_url) return '<video src="' + esc(p.video_url) + '" muted playsinline preload="metadata"></video>';
   if (p.image_url) return '<img src="' + esc(p.image_url) + '" alt="' + esc(p.caption ? p.caption.slice(0, 120) : 'Shared photo') + '" loading="lazy">';
   return artSvg(p.id);
 }
@@ -489,6 +548,7 @@ function tileHtml(p){
   var u = p.author || { handle: 'unknown', name: 'Unknown' };
   return '<button class="tile" type="button" data-act="open-post" data-post="' + p.id + '" aria-label="Open post by ' + esc(u.handle) + '">' +
     mediaHtml(p) +
+    (p.video_url ? '<span class="play-badge" aria-hidden="true">' + icon('play', true) + '</span>' : '') +
     '<span class="hover"><span>' + icon('heart', true) + '<b data-tile-likes="' + p.id + '">' + fmt((p.likes || []).length) + '</b></span>' +
     '<span>' + icon('comment') + '<b data-tile-comments="' + p.id + '">' + (p.comments || []).length + '</b></span></span>' +
   '</button>';
@@ -498,7 +558,7 @@ function tileHtml(p){
 function viewAuth(){
   var signup = ui.authMode === 'signup';
   return '<div class="auth">' +
-    '<div class="logo"><span class="mark" aria-hidden="true"></span><h1>Swet</h1></div>' +
+    '<div class="logo"><img class="mark" src="logo.png" alt=""><h1>Swet</h1></div>' +
     '<p class="sub">' + (signup ? 'Create your account' : 'Log in to see your feed') + '</p>' +
     '<form id="auth-form" novalidate>' +
       (signup ? '<input name="name" type="text" placeholder="Your name" autocomplete="name" maxlength="50" required>' +
@@ -518,6 +578,7 @@ function viewAuth(){
 function storyList(){
   var seen = {}, out = [];
   state.posts.forEach(function(p){
+    if (p.video_url) return;
     var h = p.author ? p.author.handle : null;
     if (h && !seen[h]){ seen[h] = true; out.push({ handle: h, author: p.author, post: p }); }
   });
@@ -539,7 +600,7 @@ function storiesHtml(){
   return out;
 }
 function viewHome(){
-  var posts = state.posts.slice().sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
+  var posts = state.posts.filter(function(p){ return !p.video_url; }).sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
   return '<section class="stories" aria-label="Stories">' + storiesHtml() + '</section>' +
     (posts.length
       ? '<section class="feed" aria-label="Feed">' + posts.map(function(p){ return postHtml(p, false); }).join('') + '</section><div class="foot-note"><span class="muted">You are all caught up.</span></div>'
@@ -606,21 +667,25 @@ function viewExplore(){
 }
 
 /* ---------- create ---------- */
-function newDraft(){ return { file: null, url: null, caption: '', location: '' }; }
+function newDraft(){ return { file: null, url: null, kind: '', caption: '', location: '' }; }
 function viewCreate(){
   var d = ui.draft;
-  var preview = d.url ? '<img src="' + d.url + '" alt="Your selected photo">' : artSvg('draft-' + (me ? me.handle : 'swet'));
+  var preview;
+  if (d.url && d.kind === 'video') preview = '<video src="' + d.url + '" muted playsinline controls></video>';
+  else if (d.url) preview = '<img src="' + d.url + '" alt="Your selected photo">';
+  else preview = artSvg('draft-' + (me ? me.handle : 'swet'));
+  var isVideo = d.kind === 'video';
   return '<div class="create">' +
-    '<h1 class="page-title">New post</h1>' +
+    '<h1 class="page-title">' + (isVideo ? 'New reel' : 'New post') + '</h1>' +
     '<div class="preview" id="preview">' + preview + '</div>' +
     '<div class="create-tools">' +
-      '<label class="btn ghost file-label">' + (d.file ? 'Change photo' : 'Choose photo') + '<input type="file" accept="image/*" id="photo-input" aria-label="Choose a photo"></label>' +
-      (d.file ? '<button class="btn ghost" type="button" data-act="remove-photo">Remove photo</button>' : '') +
+      '<label class="btn ghost file-label">' + (d.file ? (isVideo ? 'Change video' : 'Change photo') : 'Photo or video') + '<input type="file" accept="image/*,video/*" id="photo-input" aria-label="Choose a photo or a video"></label>' +
+      (d.file ? '<button class="btn ghost" type="button" data-act="remove-photo">Remove</button>' : '') +
     '</div>' +
     '<div class="field"><label for="caption">Caption</label><textarea id="caption" placeholder="Write a caption… add #tags" maxlength="500">' + esc(d.caption) + '</textarea></div>' +
     '<div class="field"><label for="location">Location (optional)</label><input id="location" type="text" value="' + esc(d.location) + '" placeholder="Add a location" maxlength="60"></div>' +
-    '<button class="btn full" type="button" data-act="publish"' + (ui.publishing ? ' disabled' : '') + '>' + (ui.publishing ? 'Sharing…' : 'Share post') + '</button>' +
-    '<p class="hint">' + (d.file ? 'Your photo is uploaded to Swet and visible to everyone.' : 'No photo picked — Swet will use a generated cover for this post.') + '</p>' +
+    '<button class="btn full" type="button" data-act="publish"' + (ui.publishing ? ' disabled' : '') + '>' + (ui.publishing ? 'Sharing…' : (isVideo ? 'Share reel' : 'Share post')) + '</button>' +
+    '<p class="hint">' + (isVideo ? 'A video becomes a Reel: it plays in the Reels tab for everyone.' : (d.file ? 'Your photo is uploaded to Swet and visible to everyone.' : 'No photo picked — Swet will use a generated cover for this post.')) + '</p>' +
   '</div>';
 }
 
@@ -665,6 +730,113 @@ function viewActivity(){
   }).join('') + '</ul>';
 }
 
+/* ---------- messages ---------- */
+function messagesWith(profileId){
+  if (!me) return [];
+  return state.messages.filter(function(m){
+    return (m.sender === me.id && m.recipient === profileId) || (m.sender === profileId && m.recipient === me.id);
+  });
+}
+function conversations(){
+  var map = {};
+  state.messages.forEach(function(m){
+    var otherId = m.sender === me.id ? m.recipient : m.sender;
+    var cur = map[otherId];
+    if (!cur || new Date(m.created_at) >= new Date(cur.created_at)) map[otherId] = m;
+  });
+  var arr = Object.keys(map).map(function(k){ return { profile: profileById(k), last: map[k] }; })
+    .filter(function(x){ return !!x.profile; });
+  arr.sort(function(a, b){ return new Date(b.last.created_at) - new Date(a.last.created_at); });
+  return arr;
+}
+function viewMessages(){
+  var convs = conversations();
+  var head = '<div class="page-head"><h1 class="page-title">Messages</h1></div>';
+  if (!convs.length) return head + '<div class="empty"><b>No messages yet</b>Open someone\'s profile and tap Message to start a chat.</div>';
+  return head + '<ul class="conv-list">' + convs.map(function(c){
+    var u = c.profile;
+    var mine = c.last.sender === me.id;
+    var body = c.last.body || '';
+    return '<li><a class="conv" href="#/messages/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 48) +
+      '<span class="conv-body"><span class="conv-top"><b>' + esc(u.name || u.handle) + '</b><span class="when">' + rel(c.last.created_at) + '</span></span>' +
+      '<span class="conv-prev">' + (mine ? 'You: ' : '') + esc(body.slice(0, 70)) + (body.length > 70 ? '…' : '') + '</span></span></a></li>';
+  }).join('') + '</ul>';
+}
+function chatMessagesHtml(profileId){
+  var msgs = messagesWith(profileId);
+  var prof = profileById(profileId);
+  var handle = prof ? prof.handle : 'someone';
+  if (!msgs.length){
+    return '<div class="chat-empty"><img src="logo.png" alt=""><b>Say hi to @' + esc(handle) + '</b><span>Messages here are private to you two.</span></div>';
+  }
+  return msgs.map(function(m){
+    var mine = m.sender === me.id;
+    return '<div class="msg ' + (mine ? 'mine' : 'theirs') + '">' +
+      '<div class="bubble">' + esc(m.body) + '</div>' +
+      '<time class="msg-time" datetime="' + new Date(m.created_at).toISOString() + '">' + rel(m.created_at) + '</time>' +
+    '</div>';
+  }).join('');
+}
+function viewChat(handle){
+  var prof = profileByHandle(handle);
+  if (!prof) return '<div class="page-head"><h1 class="page-title">Messages</h1></div><div class="empty"><b>No account named @' + esc(handle) + '</b></div>';
+  return '<div class="chat">' +
+    '<div class="chat-head">' +
+      '<a class="icon-btn" href="#/messages" aria-label="Back to messages">' + icon('back') + '</a>' +
+      '<a class="chat-who" href="#/profile/' + esc(prof.handle) + '">' + avatar(prof.handle, prof.name || prof.handle, 34) +
+        '<span><b>' + esc(prof.name || prof.handle) + '</b><span class="handle">@' + esc(prof.handle) + '</span></span></a>' +
+    '</div>' +
+    '<div class="chat-messages" id="chat-messages">' + chatMessagesHtml(prof.id) + '</div>' +
+    '<form class="chat-form" id="chat-form" data-handle="' + esc(prof.handle) + '">' +
+      '<input name="body" type="text" placeholder="Message…" aria-label="Write a message" autocomplete="off" maxlength="1000">' +
+      '<button type="submit">Send</button>' +
+    '</form>' +
+  '</div>';
+}
+
+/* ---------- reels ---------- */
+function reelPosts(){
+  return state.posts.filter(function(p){ return !!p.video_url; })
+    .sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
+}
+function viewReels(){
+  var reels = reelPosts();
+  if (!reels.length) return '<div class="empty"><b>No reels yet</b>Tap the + tab and choose a short video to share the first Reel.</div>';
+  return '<div class="reels" id="reels">' + reels.map(function(p){
+    var u = p.author || { handle: 'unknown', name: 'Unknown' };
+    var liked = likedByMe(p);
+    return '<section class="reel" data-post="' + p.id + '">' +
+      '<video class="reel-video" src="' + esc(p.video_url) + '" controls playsinline muted loop preload="metadata"></video>' +
+      '<div class="reel-overlay">' +
+        '<div class="reel-side">' +
+          '<button class="icon-btn like-btn' + (liked ? ' liked' : '') + '" type="button" data-act="like" data-post="' + p.id + '" aria-pressed="' + liked + '" aria-label="' + (liked ? 'Unlike' : 'Like') + '">' + icon('heart', liked) + '</button>' +
+          '<span class="likes" data-likes="' + p.id + '">' + likesText(p) + '</span>' +
+          '<button class="icon-btn" type="button" data-act="comment" data-post="' + p.id + '" aria-label="Comment">' + icon('comment') + '</button>' +
+        '</div>' +
+        '<div class="reel-meta">' +
+          '<a class="reel-user" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 30) + '<b>' + esc(u.handle) + '</b></a>' +
+          (p.caption ? '<p>' + rich(p.caption) + '</p>' : '') +
+        '</div>' +
+      '</div>' +
+    '</section>';
+  }).join('') + '</div>';
+}
+function setupReels(){
+  var vids = document.querySelectorAll('.reel-video');
+  if (!vids.length) return;
+  if (window.__reelObs) { window.__reelObs.disconnect(); window.__reelObs = null; }
+  if ('IntersectionObserver' in window){
+    window.__reelObs = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        var v = en.target;
+        if (en.intersectionRatio > 0.6){ try { var pr = v.play(); if (pr && pr.catch) pr.catch(function(){}); } catch (e) {} }
+        else { try { v.pause(); } catch (e) {} }
+      });
+    }, { threshold: [0, 0.6, 1] });
+    vids.forEach(function(v){ window.__reelObs.observe(v); });
+  }
+}
+
 /* ---------- profile ---------- */
 function viewProfile(handle){
   var prof = profileByHandle(handle);
@@ -702,7 +874,8 @@ function viewProfile(handle){
       '</div>';
     } else {
       var f = isFollowing(prof.id);
-      html += '<div class="profile-actions"><button class="btn' + (f ? ' ghost' : '') + '" type="button" data-act="follow" data-handle="' + esc(prof.handle) + '" aria-pressed="' + f + '">' + (f ? 'Following' : 'Follow') + '</button></div>';
+      html += '<div class="profile-actions"><button class="btn' + (f ? ' ghost' : '') + '" type="button" data-act="follow" data-handle="' + esc(prof.handle) + '" aria-pressed="' + f + '">' + (f ? 'Following' : 'Follow') + '</button>' +
+        '<a class="btn ghost" href="#/messages/' + esc(prof.handle) + '">Message</a></div>';
     }
   }
 
@@ -722,9 +895,24 @@ function viewProfile(handle){
       (isMe && ui.profileTab === 'saved' ? 'Tap the bookmark on a post to keep it here.' : (isMe ? 'Tap the + tab to share your first post.' : 'When they post, it will show up here.')) + '</div>';
   }
 
+  if (isMe) html += '<div class="install-row">' + installButtons() + '</div>';
   html += '</div>';
   if (isMe) html += '<div class="foot-note"><button class="link-btn" type="button" data-act="signout">Sign out of Swet</button></div>';
   return html;
+}
+function isStandalone(){
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+}
+function installButtons(){
+  var out = '';
+  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  if (!isStandalone()){
+    if (ui.installPrompt) out += '<button class="btn" type="button" data-act="install-app">Install app</button>';
+    else if (isIOS) out += '<button class="btn ghost" type="button" data-act="install-help">Add to Home Screen</button>';
+    else out += '<button class="btn ghost" type="button" data-act="install-help">Get the app</button>';
+  }
+  out += '<button class="btn ghost" type="button" data-act="share-app">Share app link</button>';
+  return out;
 }
 
 /* =========================================================
@@ -830,25 +1018,28 @@ async function publish(){
   render();
   var caption = (ui.draft.caption || '').trim();
   var loc = (ui.draft.location || '').trim();
-  var imageUrl = '';
+  var imageUrl = '', videoUrl = '';
+  var isVideo = ui.draft.kind === 'video';
   try {
     if (ui.draft.file){
       var file = ui.draft.file;
-      var ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+      var ext = (file.name.split('.').pop() || (isVideo ? 'mp4' : 'jpg')).toLowerCase().replace(/[^a-z0-9]/g, '') || (isVideo ? 'mp4' : 'jpg');
       var uid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
       var path = me.id + '/' + uid + '.' + ext;
-      var up = await sb.storage.from('swet-media').upload(path, file, { contentType: file.type || 'image/jpeg' });
-      if (up.error){ ui.publishing = false; toast('Photo upload failed: ' + up.error.message); render(); return; }
-      imageUrl = sb.storage.from('swet-media').getPublicUrl(path).data.publicUrl;
+      var up = await sb.storage.from('swet-media').upload(path, file, { contentType: file.type || (isVideo ? 'video/mp4' : 'image/jpeg') });
+      if (up.error){ ui.publishing = false; toast((isVideo ? 'Video' : 'Photo') + ' upload failed: ' + up.error.message); render(); return; }
+      var pub = sb.storage.from('swet-media').getPublicUrl(path).data.publicUrl;
+      if (isVideo) videoUrl = pub; else imageUrl = pub;
     }
-    var ins = await sb.from('swet_posts').insert({ author: me.id, caption: caption, location: loc, image_url: imageUrl });
+    var ins = await sb.from('swet_posts').insert({ author: me.id, caption: caption, location: loc, image_url: imageUrl, video_url: videoUrl });
     if (ins.error){ ui.publishing = false; toast('Could not post: ' + ins.error.message); render(); return; }
     ui.publishing = false;
     ui.draft = newDraft();
-    toast('Post shared');
+    toast(isVideo ? 'Reel shared' : 'Post shared');
     await loadAll();
-    if (window.location.hash === '#/home' || window.location.hash === '' || window.location.hash === '#/') render();
-    else window.location.hash = '#/home';
+    var dest = isVideo ? '#/reels' : '#/home';
+    if (window.location.hash === dest) render();
+    else window.location.hash = dest;
   } catch (e) {
     console.error('publish failed', e);
     ui.publishing = false;
@@ -1007,9 +1198,11 @@ async function loadAll(){
     sb.from('swet_posts').select(POST_SELECT).order('created_at', { ascending: false }).limit(200),
     sb.from('swet_profiles').select('id, handle, name, bio, created_at').limit(500),
     sb.from('swet_follows').select('follower, following, created_at').limit(2000),
-    sb.from('swet_saved').select('post_id').eq('user_id', me.id).limit(1000)
+    sb.from('swet_saved').select('post_id').eq('user_id', me.id).limit(1000),
+    sb.from('swet_messages').select('id, sender, recipient, body, created_at').or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000)
   ]);
-  var posts = results[0].data || [], profiles = results[1].data || [], follows = results[2].data || [], saved = results[3].data || [];
+  var posts = results[0].data || [], profiles = results[1].data || [], follows = results[2].data || [], saved = results[3].data || [], msgs = results[4].data || [];
+  state.messages = msgs;
   state.posts = posts;
   state.profiles = profiles;
   state.follows = follows;
@@ -1038,6 +1231,26 @@ async function afterLogin(){
   render();
 }
 
+async function refreshMessages(){
+  if (!session || !me || document.hidden) return;
+  var r = route();
+  if (r.name !== 'messages') return;
+  var res = await sb.from('swet_messages').select('id, sender, recipient, body, created_at')
+    .or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000);
+  if (res.error || !res.data) return;
+  var fresh = res.data;
+  if (fresh.length === state.messages.length && (!fresh.length || fresh[fresh.length - 1].id === state.messages[state.messages.length - 1].id)) return;
+  state.messages = fresh;
+  if (r.arg){
+    var prof = profileByHandle(r.arg);
+    var box = document.getElementById('chat-messages');
+    if (prof && box){ box.innerHTML = chatMessagesHtml(prof.id); window.scrollTo(0, document.body.scrollHeight); }
+  } else {
+    var view = document.getElementById('view');
+    if (view) view.innerHTML = viewMessages();
+  }
+}
+
 /* =========================================================
    Router + render
    ========================================================= */
@@ -1046,7 +1259,7 @@ function route(){
   var parts = h.split('/').filter(Boolean);
   return { name: parts[0] || 'home', arg: decodeURIComponent(parts.slice(1).join('/')) };
 }
-var ROUTES = { home: 1, explore: 1, create: 1, activity: 1, profile: 1 };
+var ROUTES = { home: 1, explore: 1, create: 1, activity: 1, profile: 1, messages: 1, reels: 1 };
 
 function buildTabs(){
   var tabbar = document.getElementById('tabbar');
@@ -1060,9 +1273,11 @@ function buildTabs(){
     '<a class="tab" href="#/home" data-tab="home" aria-label="Home">' + icon('home') + '</a>' +
     '<a class="tab" href="#/explore" data-tab="explore" aria-label="Explore">' + icon('search') + '</a>' +
     '<a class="tab" href="#/create" data-tab="create" aria-label="Create a post">' + icon('plus') + '</a>' +
+    '<a class="tab" href="#/reels" data-tab="reels" aria-label="Reels">' + icon('reels') + '</a>' +
     '<a class="tab" href="#/activity" data-tab="activity" aria-label="Activity">' + icon('heart') + '</a>' +
     '<a class="tab" href="#/profile/' + encodeURIComponent(me.handle) + '" data-tab="profile" aria-label="Profile">' + icon('user') + '</a>';
   document.getElementById('top-actions').innerHTML =
+    '<a class="icon-btn" href="#/messages" aria-label="Messages">' + icon('share') + '</a>' +
     '<a href="#/profile/' + encodeURIComponent(me.handle) + '" aria-label="Your profile">' + avatar(me.handle, me.name, 30) + '</a>';
 }
 function updateTabs(name){
@@ -1093,6 +1308,8 @@ function render(opts){
   else if (r.name === 'create') html = viewCreate();
   else if (r.name === 'activity') html = viewActivity();
   else if (r.name === 'profile') html = viewProfile(r.arg || me.handle);
+  else if (r.name === 'messages') html = r.arg ? viewChat(r.arg) : viewMessages();
+  else if (r.name === 'reels') html = viewReels();
 
   var sameRoute = ui.lastRoute === r.name + '/' + r.arg;
   var y = window.scrollY;
@@ -1101,6 +1318,12 @@ function render(opts){
   ui.lastRoute = r.name + '/' + r.arg;
   if (sameRoute && opts.keepScroll !== false && !opts.reset) window.scrollTo(0, y);
   else if (!opts.keepScroll) window.scrollTo(0, 0);
+
+  if (r.name === 'messages' && r.arg){
+    requestAnimationFrame(function(){ window.scrollTo(0, document.body.scrollHeight); });
+  }
+  if (r.name === 'reels') requestAnimationFrame(setupReels);
+  if (!(r.name === 'messages' || r.name === 'reels')) { if (window.__reelObs) { window.__reelObs.disconnect(); window.__reelObs = null; } }
 }
 
 /* =========================================================
@@ -1176,6 +1399,29 @@ document.addEventListener('click', function(e){
       }
       return;
     }
+    if (act === 'install-app'){
+      if (ui.installPrompt){
+        ui.installPrompt.prompt();
+        ui.installPrompt.userChoice.then(function(c){ if (c && c.outcome === 'accepted') ui.installPrompt = null; });
+      } else {
+        toast('Use your browser menu to install Swet.');
+      }
+      return;
+    }
+    if (act === 'install-help'){
+      var ios = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+      toast(ios ? 'In Safari: tap Share, then Add to Home Screen.' : 'In Chrome: open the menu and choose Install app or Add to Home screen.');
+      return;
+    }
+    if (act === 'share-app'){
+      var appLink = location.origin + location.pathname;
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(appLink).then(function(){ toast('App link copied: ' + appLink); }, function(){ toast(appLink); });
+      } else {
+        toast(appLink);
+      }
+      return;
+    }
     if (act === 'signout'){ doSignOut(); return; }
     return;
   }
@@ -1186,6 +1432,24 @@ document.addEventListener('click', function(e){
 document.addEventListener('submit', function(e){
   var form = e.target;
   if (!form) return;
+  if (form.id === 'chat-form'){
+    e.preventDefault();
+    var bodyEl = form.querySelector('input[name="body"]');
+    var text = (bodyEl.value || '').trim();
+    if (!text || !me) return;
+    var prof = profileByHandle(form.getAttribute('data-handle'));
+    if (!prof) return;
+    bodyEl.value = '';
+    sb.from('swet_messages').insert({ sender: me.id, recipient: prof.id, body: text })
+      .select('id, sender, recipient, body, created_at').single()
+      .then(function(r){
+        if (r.error){ toast('Could not send: ' + r.error.message); return; }
+        state.messages.push(r.data);
+        var box = document.getElementById('chat-messages');
+        if (box){ box.innerHTML = chatMessagesHtml(prof.id); window.scrollTo(0, document.body.scrollHeight); }
+      });
+    return;
+  }
   if (form.id === 'auth-form'){
     e.preventDefault();
     if (ui.busy) return;
@@ -1241,13 +1505,16 @@ document.addEventListener('change', function(e){
   var t = e.target;
   if (t && t.id === 'photo-input' && t.files && t.files[0]){
     var file = t.files[0];
-    if (!/^image\//.test(file.type)){ toast('That file is not an image'); return; }
-    if (file.size > 5 * 1024 * 1024){ toast('Pick an image under 5 MB'); return; }
+    var isVid = /^video\//.test(file.type);
+    if (!/^image\//.test(file.type) && !isVid){ toast('That file is not a photo or a video'); return; }
+    if (isVid && file.size > 50 * 1024 * 1024){ toast('Pick a video under 50 MB'); return; }
+    if (!isVid && file.size > 5 * 1024 * 1024){ toast('Pick an image under 5 MB'); return; }
     if (ui.draft.url) URL.revokeObjectURL(ui.draft.url);
     ui.draft.file = file;
+    ui.draft.kind = isVid ? 'video' : 'image';
     ui.draft.url = URL.createObjectURL(file);
     render();
-    toast('Photo added');
+    toast(isVid ? 'Video added' : 'Photo added');
   }
 });
 
@@ -1270,8 +1537,21 @@ window.addEventListener('hashchange', function(){
 /* =========================================================
    Boot
    ========================================================= */
+window.addEventListener('beforeinstallprompt', function(e){
+  e.preventDefault();
+  ui.installPrompt = e;
+  setTimeout(function(){ if (session && me && route().name === 'profile') render(); }, 50);
+});
+window.addEventListener('appinstalled', function(){
+  ui.installPrompt = null;
+  toast('Swet is installed');
+});
+
 async function boot(){
   ui.draft = newDraft();
+  if ('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').catch(function(){});
+  }
   document.getElementById('tabbar').style.display = 'none';
   document.getElementById('view').innerHTML = '<div class="loading">Loading Swet…</div>';
   try {
@@ -1282,6 +1562,7 @@ async function boot(){
   } catch (err) {
     document.getElementById('view').innerHTML = '<div class="empty"><b>Could not load Swet</b>Check your connection and reload.</div>';
   }
+  setInterval(refreshMessages, 4000);
   sb.auth.onAuthStateChange(function(evt, sess){
     if (evt === 'SIGNED_OUT'){
       session = null; me = null; state = emptyState();
