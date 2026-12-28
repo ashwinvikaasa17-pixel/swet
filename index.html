@@ -300,6 +300,16 @@ img,svg{display:block;max-width:100%}
 .tile .play-badge svg{width:12px;height:12px}
 .install-row{display:flex;gap:8px;padding:6px 0 2px}
 .install-row .btn{flex:1;padding:9px 12px;font-size:13px}
+.avatar{position:relative}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.story .face{position:relative}
+.story .face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.big-avatar{position:relative;overflow:hidden}
+.big-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.big-avatar-btn{position:relative;cursor:pointer}
+.big-avatar-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.avatar-badge{position:absolute;right:0;bottom:0;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;border:2px solid var(--bg)}
+.avatar-badge svg{width:14px;height:14px}
 </style>
 </head>
 <body>
@@ -336,9 +346,9 @@ var CFG = window.SWET_CONFIG || {};
 var sb = createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true } });
 
 var POST_SELECT = 'id, caption, location, image_url, video_url, created_at, ' +
-  'author:swet_profiles!swet_posts_author_fkey(id, handle, name), ' +
+  'author:swet_profiles!swet_posts_author_fkey(id, handle, name, avatar_url), ' +
   'likes:swet_likes(user_id, created_at), ' +
-  'comments:swet_comments(id, text, created_at, author:swet_profiles!swet_comments_author_fkey(id, handle, name))';
+  'comments:swet_comments(id, text, created_at, author:swet_profiles!swet_comments_author_fkey(id, handle, name, avatar_url))';
 
 var ui = {
   q: '', tag: 'all', profileTab: 'posts', editing: false,
@@ -410,8 +420,11 @@ function avColor(handle){
   var c = AVATARS[hashStr(String(handle)) % AVATARS.length];
   return 'linear-gradient(135deg,' + c[0] + ',' + c[1] + ')';
 }
-function avatar(handle, name, size){
+function avatar(handle, name, size, url){
   size = size || 36;
+  if (url){
+    return '<span class="avatar" style="width:' + size + 'px;height:' + size + 'px" aria-hidden="true"><img src="' + esc(url) + '" alt="" loading="lazy"></span>';
+  }
   return '<span class="avatar" style="width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.4) + 'px;background:' + avColor(handle) + '" aria-hidden="true">' + esc(initials(name || handle)) + '</span>';
 }
 
@@ -519,7 +532,7 @@ function postHtml(p, allComments){
   var liked = likedByMe(p), saved = state.savedIds.has(p.id);
   return '<article class="post" data-post="' + p.id + '">' +
     '<header class="post-head">' +
-      '<a href="#/profile/' + esc(u.handle) + '" aria-label="' + esc(u.name || u.handle) + ' profile">' + avatar(u.handle, u.name || u.handle, 34) + '</a>' +
+      '<a href="#/profile/' + esc(u.handle) + '" aria-label="' + esc(u.name || u.handle) + ' profile">' + avatar(u.handle, u.name || u.handle, 34, u.avatar_url) + '</a>' +
       '<div class="who"><a class="name" href="#/profile/' + esc(u.handle) + '">' + esc(u.handle) + '</a>' +
         (p.location ? '<span class="loc">' + esc(p.location) + '</span>' : '') +
       '</div>' +
@@ -588,13 +601,13 @@ function storiesHtml(){
   var out = '';
   if (me){
     out += '<a class="story add" href="#/create" aria-label="Add to your story">' +
-      '<span class="ring"><span class="face" style="background:' + avColor(me.handle) + '">' + esc(initials(me.name)) + '</span>' +
+      '<span class="ring"><span class="face" style="background:' + avColor(me.handle) + '">' + (me.avatar_url ? '<img src="' + esc(me.avatar_url) + '" alt="" loading="lazy">' : esc(initials(me.name))) + '</span>' +
       '<span class="plus" aria-hidden="true">+</span></span>' +
       '<span class="label">Your story</span></a>';
   }
   storyList().forEach(function(s, i){
     out += '<button class="story" type="button" data-act="open-story" data-idx="' + i + '" aria-label="Story from ' + esc(s.handle) + '">' +
-      '<span class="ring"><span class="face" style="background:' + avColor(s.handle) + '">' + esc(initials(s.author.name || s.handle)) + '</span></span>' +
+      '<span class="ring"><span class="face" style="background:' + avColor(s.handle) + '">' + (s.author.avatar_url ? '<img src="' + esc(s.author.avatar_url) + '" alt="" loading="lazy">' : esc(initials(s.author.name || s.handle))) + '</span></span>' +
       '<span class="label">' + esc(s.handle) + '</span></button>';
   });
   return out;
@@ -645,7 +658,7 @@ function exploreResults(){
     }).slice(0, 4);
     if (hits.length){
       html += '<div class="sec-label">Accounts</div><div class="acct-list">' + hits.map(function(u){
-        return '<a class="acct" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name, 40) +
+        return '<a class="acct" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name, 40, u.avatar_url) +
           '<span class="who"><span class="name">' + esc(u.name || u.handle) + '</span><span class="handle">@' + esc(u.handle) + '</span></span>' +
           '<span class="muted" style="font-size:12px">View</span></a>';
       }).join('') + '</div>';
@@ -717,7 +730,7 @@ function viewActivity(){
   if (!items.length) return '<div class="page-head"><h1 class="page-title">Activity</h1></div><div class="empty"><b>No activity yet</b>Likes, comments and new followers show up here.</div>';
   return '<div class="page-head"><h1 class="page-title">Activity</h1></div><ul class="activity">' + items.map(function(n){
     var u = n.from;
-    var inner = avatar(u.handle, u.name || u.handle, 40) +
+    var inner = avatar(u.handle, u.name || u.handle, 40, u.avatar_url) +
       '<span class="who"><b>' + esc(u.handle) + '</b> ' +
       (n.type === 'like' ? 'liked your post.' : (n.type === 'comment' ? 'commented: “' + esc(n.text || '') + '”' : 'started following you.')) +
       '</span>' +
@@ -757,7 +770,7 @@ function viewMessages(){
     var u = c.profile;
     var mine = c.last.sender === me.id;
     var body = c.last.body || '';
-    return '<li><a class="conv" href="#/messages/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 48) +
+    return '<li><a class="conv" href="#/messages/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 48, u.avatar_url) +
       '<span class="conv-body"><span class="conv-top"><b>' + esc(u.name || u.handle) + '</b><span class="when">' + rel(c.last.created_at) + '</span></span>' +
       '<span class="conv-prev">' + (mine ? 'You: ' : '') + esc(body.slice(0, 70)) + (body.length > 70 ? '…' : '') + '</span></span></a></li>';
   }).join('') + '</ul>';
@@ -783,7 +796,7 @@ function viewChat(handle){
   return '<div class="chat">' +
     '<div class="chat-head">' +
       '<a class="icon-btn" href="#/messages" aria-label="Back to messages">' + icon('back') + '</a>' +
-      '<a class="chat-who" href="#/profile/' + esc(prof.handle) + '">' + avatar(prof.handle, prof.name || prof.handle, 34) +
+      '<a class="chat-who" href="#/profile/' + esc(prof.handle) + '">' + avatar(prof.handle, prof.name || prof.handle, 34, prof.avatar_url) +
         '<span><b>' + esc(prof.name || prof.handle) + '</b><span class="handle">@' + esc(prof.handle) + '</span></span></a>' +
     '</div>' +
     '<div class="chat-messages" id="chat-messages">' + chatMessagesHtml(prof.id) + '</div>' +
@@ -814,7 +827,7 @@ function viewReels(){
           '<button class="icon-btn" type="button" data-act="comment" data-post="' + p.id + '" aria-label="Comment">' + icon('comment') + '</button>' +
         '</div>' +
         '<div class="reel-meta">' +
-          '<a class="reel-user" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 30) + '<b>' + esc(u.handle) + '</b></a>' +
+          '<a class="reel-user" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 30, u.avatar_url) + '<b>' + esc(u.handle) + '</b></a>' +
           (p.caption ? '<p>' + rich(p.caption) + '</p>' : '') +
         '</div>' +
       '</div>' +
@@ -848,9 +861,15 @@ function viewProfile(handle){
     ? state.posts.filter(function(p){ return state.savedIds.has(p.id); }).sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); })
     : mine;
   var counts = followCounts(prof.id);
+  var faceInner = prof.avatar_url ? '<img src="' + esc(prof.avatar_url) + '" alt="">' : esc(initials(prof.name || prof.handle));
+  var bigAvatar = isMe
+    ? '<label class="big-avatar big-avatar-btn" style="background:' + avColor(prof.handle) + '">' + faceInner +
+      '<input type="file" accept="image/*" id="avatar-input" aria-label="Change profile photo">' +
+      '<span class="avatar-badge" aria-hidden="true">' + icon('plus') + '</span></label>'
+    : '<span class="big-avatar" style="background:' + avColor(prof.handle) + '" aria-hidden="true">' + faceInner + '</span>';
   var html = '<div class="profile">' +
     '<div class="profile-head">' +
-      '<span class="big-avatar" style="background:' + avColor(prof.handle) + '" aria-hidden="true">' + esc(initials(prof.name || prof.handle)) + '</span>' +
+      bigAvatar +
       '<div class="stats">' +
         '<div class="stat"><b>' + fmt(mine.length) + '</b><span>posts</span></div>' +
         '<div class="stat"><b>' + fmtShort(counts.followers) + '</b><span>followers</span></div>' +
@@ -1066,6 +1085,24 @@ async function toggleFollow(handle){
   }
 }
 
+async function uploadAvatar(file){
+  if (!me) return;
+  toast('Uploading photo…');
+  var ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  var uid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
+  var path = me.id + '/avatar-' + uid + '.' + ext;
+  var up = await sb.storage.from('swet-media').upload(path, file, { contentType: file.type || 'image/jpeg' });
+  if (up.error){ toast('Photo upload failed: ' + up.error.message); return; }
+  var url = sb.storage.from('swet-media').getPublicUrl(path).data.publicUrl;
+  var upd = await sb.from('swet_profiles').update({ avatar_url: url }).eq('id', me.id).select('id, handle, name, bio, avatar_url').maybeSingle();
+  if (upd.error || !upd.data){ toast('Could not save photo: ' + (upd.error ? upd.error.message : 'unknown')); return; }
+  me = upd.data;
+  await loadAll();
+  buildTabs();
+  render();
+  toast('Profile photo updated');
+}
+
 async function saveProfile(){
   var nameEl = document.getElementById('edit-name');
   var bioEl = document.getElementById('edit-bio');
@@ -1167,7 +1204,7 @@ function renderStory(){
   ov.innerHTML = '<div class="story-view"><div class="story-frame" role="dialog" aria-modal="true" aria-label="Story from ' + esc(s.handle) + '">' +
     '<div class="story-art">' + mediaHtml(p) + '</div>' +
     '<div class="story-progress">' + bars + '</div>' +
-    '<div class="story-head">' + avatar(s.handle, s.author.name || s.handle, 32) +
+    '<div class="story-head">' + avatar(s.handle, s.author.name || s.handle, 32, s.author.avatar_url) +
       '<span class="name">' + esc(s.handle) + '</span><span class="time">' + rel(p.created_at) + '</span>' +
       '<button class="story-close" type="button" data-act="close-story" aria-label="Close story">' + icon('close') + '</button></div>' +
     '<div class="story-nav">' +
@@ -1196,7 +1233,7 @@ function prevStory(){
 async function loadAll(){
   var results = await Promise.all([
     sb.from('swet_posts').select(POST_SELECT).order('created_at', { ascending: false }).limit(200),
-    sb.from('swet_profiles').select('id, handle, name, bio, created_at').limit(500),
+    sb.from('swet_profiles').select('id, handle, name, bio, avatar_url, created_at').limit(500),
     sb.from('swet_follows').select('follower, following, created_at').limit(2000),
     sb.from('swet_saved').select('post_id').eq('user_id', me.id).limit(1000),
     sb.from('swet_messages').select('id, sender, recipient, body, created_at').or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000)
@@ -1205,12 +1242,13 @@ async function loadAll(){
   state.messages = msgs;
   state.posts = posts;
   state.profiles = profiles;
+  if (me){ for (var pi = 0; pi < profiles.length; pi++) if (profiles[pi].id === me.id) me = profiles[pi]; }
   state.follows = follows;
   state.savedIds = new Set(saved.map(function(s){ return s.post_id; }));
   if (results[0].error) toast('Could not load posts');
 }
 async function ensureProfile(user){
-  var r = await sb.from('swet_profiles').select('id, handle, name, bio').eq('id', user.id).maybeSingle();
+  var r = await sb.from('swet_profiles').select('id, handle, name, bio, avatar_url').eq('id', user.id).maybeSingle();
   if (r.data) return r.data;
   var meta = user.user_metadata || {};
   var base = String(meta.handle || meta.name || 'user').toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 26);
@@ -1278,7 +1316,7 @@ function buildTabs(){
     '<a class="tab" href="#/profile/' + encodeURIComponent(me.handle) + '" data-tab="profile" aria-label="Profile">' + icon('user') + '</a>';
   document.getElementById('top-actions').innerHTML =
     '<a class="icon-btn" href="#/messages" aria-label="Messages">' + icon('share') + '</a>' +
-    '<a href="#/profile/' + encodeURIComponent(me.handle) + '" aria-label="Your profile">' + avatar(me.handle, me.name, 30) + '</a>';
+    '<a href="#/profile/' + encodeURIComponent(me.handle) + '" aria-label="Your profile">' + avatar(me.handle, me.name, 30, me.avatar_url) + '</a>';
 }
 function updateTabs(name){
   var tabs = document.querySelectorAll('.tab');
@@ -1472,7 +1510,7 @@ document.addEventListener('submit', function(e){
     var btn = form.querySelector('button[type="submit"]');
     if (btn) btn.disabled = true;
     sb.from('swet_comments').insert({ post_id: pid, author: me.id, text: text })
-      .select('id, text, created_at, author:swet_profiles!swet_comments_author_fkey(id, handle, name)')
+      .select('id, text, created_at, author:swet_profiles!swet_comments_author_fkey(id, handle, name, avatar_url)')
       .single()
       .then(function(r){
         if (r.error){ toast('Could not add comment'); return; }
@@ -1503,6 +1541,13 @@ document.addEventListener('input', function(e){
 
 document.addEventListener('change', function(e){
   var t = e.target;
+  if (t && t.id === 'avatar-input' && t.files && t.files[0]){
+    var af = t.files[0];
+    if (!/^image\//.test(af.type)){ toast('Pick an image'); return; }
+    if (af.size > 5 * 1024 * 1024){ toast('Pick an image under 5 MB'); return; }
+    uploadAvatar(af);
+    return;
+  }
   if (t && t.id === 'photo-input' && t.files && t.files[0]){
     var file = t.files[0];
     var isVid = /^video\//.test(file.type);
