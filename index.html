@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<meta name="description" content="Swet — a working Instagram-style app prototype: feed, stories, likes, comments, posting and profiles.">
-<title>Swet — Instagram-style app prototype</title>
+<meta name="description" content="Swet — a small photo-sharing app: sign up, post photos, like and comment.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f9ce34'/%3E%3Cstop offset='.5' stop-color='%23ee2a7b'/%3E%3Cstop offset='1' stop-color='%236228d7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='32' r='14' fill='none' stroke='white' stroke-width='5'/%3E%3Ccircle cx='46' cy='18' r='4' fill='white'/%3E%3C/svg%3E">
+<title>Swet — share your moments</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 :root{
@@ -228,6 +228,22 @@ img,svg{display:block;max-width:100%}
   *{animation-duration:.001ms !important;transition-duration:.001ms !important}
   .art .burst{display:none}
 }
+
+/* ---------- auth screen ---------- */
+.auth{display:flex;flex-direction:column;gap:14px;padding:54px 22px 24px}
+.auth .logo{display:flex;align-items:center;justify-content:center;gap:12px}
+.auth .logo .mark{width:46px;height:46px;border-radius:15px;background:var(--grad);transform:rotate(8deg);display:block}
+.auth h1{margin:0;font-size:34px;letter-spacing:-.03em}
+.auth p.sub{margin:2px 0 6px;text-align:center;color:var(--muted);font-size:13.5px}
+.auth form{display:flex;flex-direction:column;gap:10px}
+.auth input{width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font-size:14px;outline:0}
+.auth input:focus{border-color:var(--muted)}
+.auth .err{color:#e0245e;font-size:12.5px;min-height:16px;margin:0}
+.auth .switch{margin:2px 0 0;text-align:center;font-size:13px;color:var(--muted)}
+.auth .switch button{border:0;background:none;color:var(--accent);font-weight:650;padding:0}
+.auth .small{margin:0;font-size:11.5px;color:var(--muted);text-align:center}
+.loading{padding:48px 20px;text-align:center;color:var(--muted)}
+.signout{padding:6px 0 2px}
 </style>
 </head>
 <body>
@@ -245,17 +261,38 @@ img,svg{display:block;max-width:100%}
 <div id="overlay" class="overlay" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <noscript>
-  <p style="padding:24px;text-align:center">Swet is an interactive prototype and needs JavaScript enabled to run. Open it in any modern browser.</p>
+  <p style="padding:24px;text-align:center">Swet needs JavaScript enabled. Open it in any modern browser.</p>
 </noscript>
 <script>
-(function(){
-'use strict';
+/* Swet runtime config — filled in by the site build (url is public; key is Supabase's public anon key). */
+window.SWET_CONFIG = {
+  url: "https://momdvyrhmvjhgdzsaobx.supabase.co",
+  key: "sb_publishable_4XIW7XulTBnPIT8zMXzCqQ__BIS6Jg2"
+};
+</script>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
 /* =========================================================
-   State
+   Swet — multi-user front-end (Supabase: auth + swet_* tables + swet-media storage)
    ========================================================= */
-var KEY = 'swet.v1';
-var state = null;
+var CFG = window.SWET_CONFIG || {};
+var sb = createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true } });
+
+var POST_SELECT = 'id, caption, location, image_url, created_at, ' +
+  'author:swet_profiles!swet_posts_author_fkey(id, handle, name), ' +
+  'likes:swet_likes(user_id, created_at), ' +
+  'comments:swet_comments(id, text, created_at, author:swet_profiles!swet_comments_author_fkey(id, handle, name))';
+
+var ui = {
+  q: '', tag: 'all', profileTab: 'posts', editing: false,
+  draft: null, modalPost: null, story: null, storyTimer: null,
+  lastRoute: null, authMode: 'signin', authError: '', busy: false, publishing: false, loading: false
+};
+
+function emptyState(){ return { posts: [], profiles: [], follows: [], savedIds: new Set() }; }
+var state = emptyState();
+var session = null, me = null;
 
 var AVATARS = [
   ['#ff7a59','#e0245e'], ['#4facfe','#1d4ed8'], ['#43cea2','#0f766e'], ['#f59e0b','#d97706'],
@@ -269,11 +306,7 @@ var PALETTES = [
   ['#ff6a88','#ff99ac','#ffe3e8'], ['#0f4c5c','#5f9e6e','#d6efdc']
 ];
 
-var ui = {
-  q: '', tag: 'all', profileTab: 'posts', editing: false,
-  draft: null, modalPost: null, story: null, storyTimer: null, lastRoute: null
-};
-
+/* ---------- helpers ---------- */
 function hashStr(str){
   var h = 2166136261;
   for (var i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -300,14 +333,14 @@ function fmtShort(n){
   return fmt(n);
 }
 function rel(ts){
-  var m = Math.round((Date.now() - ts) / 60000);
-  if (m < 1) return 'Just now';
-  if (m < 60) return m + 'm ago';
-  var h = Math.round(m / 60);
+  var d = (Date.now() - new Date(ts).getTime()) / 60000;
+  if (d < 1) return 'Just now';
+  if (d < 60) return Math.round(d) + 'm ago';
+  var h = Math.round(d / 60);
   if (h < 24) return h + 'h ago';
-  var d = Math.round(h / 24);
-  if (d < 7) return d + 'd ago';
-  var w = Math.round(d / 7);
+  var dd = Math.round(h / 24);
+  if (dd < 7) return dd + 'd ago';
+  var w = Math.round(dd / 7);
   if (w < 5) return w + 'w ago';
   return new Date(ts).toLocaleDateString('en-US', {month:'short', day:'numeric'});
 }
@@ -325,10 +358,8 @@ function avatar(handle, name, size){
   size = size || 36;
   return '<span class="avatar" style="width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size * 0.4) + 'px;background:' + avColor(handle) + '" aria-hidden="true">' + esc(initials(name || handle)) + '</span>';
 }
-function userOf(handle){ return handle === state.me.handle ? state.me : (state.users[handle] || {name: handle, bio: '', followers: 0, following: 0}); }
-function userName(handle){ return userOf(handle).name || handle; }
 
-/* ---------- generated art (no external images) ---------- */
+/* ---------- generated art for posts without a photo ---------- */
 var artN = 0;
 function hill(y, color, op, r){
   var a = (r() - 0.5) * 130;
@@ -371,80 +402,25 @@ function icon(name, filled){
   else if (name === 'back') body = '<path d="M15 4.5 7.5 12 15 19.5"/>';
   else if (name === 'close') body = '<path d="M6 6l12 12M18 6 6 18"/>';
   else if (name === 'grid') body = '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>';
-  else if (name === 'image') body = '<rect x="3.2" y="4.5" width="17.6" height="15" rx="3.5"/><circle cx="8.8" cy="9.8" r="1.6"/><path d="m4.5 17.5 4.8-4.6 3.6 3.4 2.6-2.3 4 3.5"/>';
   return '<svg viewBox="0 0 24 24" fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
 }
 
 /* =========================================================
-   Seed data
+   Data lookups
    ========================================================= */
-function seed(){
-  var now = Date.now();
-  var H = 3600 * 1000, M = 60 * 1000;
-  var me = { handle: 'ashwin', name: 'Ashwin Balaji', bio: 'Learning what my team can take off my plate. Coffee, code, long walks.', followers: 214, following: 168 };
-  var users = {
-    'maya.codes':   { name: 'Maya Iyer',       bio: 'Frontend engineer · CSS is my playground',        followers: 12800, following: 312, followed: true },
-    'theo.frames':  { name: 'Theo Fernandes',  bio: 'Street & film photography · Bengaluru',           followers: 21400, following: 187, followed: true },
-    'lina.draws':   { name: 'Lina Park',       bio: 'Illustrator · sketchbooks and slow mornings',     followers: 8900,  following: 240, followed: false },
-    'studio.noon':  { name: 'Studio Noon',     bio: 'A small design studio for brands that like warm light.', followers: 34200, following: 96, followed: true },
-    'ravi.eats':    { name: 'Ravi Kulkarni',   bio: 'Home cooking, mostly. Recipes in the captions.',  followers: 5600,  following: 410, followed: false }
-  };
-  function cm(author, text, minsAgo){ return { author: author, text: text, ts: now - minsAgo * M }; }
-  var posts = [
-    { id: 'p01', author: 'maya.codes', kind: 'art', caption: 'Spent the evening rebuilding this screen in pure CSS. It finally behaves on a 320px phone. #css #frontend', location: 'Bengaluru, India', likes: 342, liked: false, saved: false, ts: now - 2 * H,
-      comments: [cm('theo.frames','This is so clean.',88), cm('lina.draws','The colors! 😍',64), cm('maya.codes','@lina.draws thank you!',52)] },
-    { id: 'p02', author: 'theo.frames', kind: 'art', caption: 'Morning fog over the lake, shot on a 50mm. No filter needed. #film #streetphotography', location: 'Nandi Hills, India', likes: 518, liked: false, saved: true, ts: now - 5 * H,
-      comments: [cm('studio.noon','That light is unreal.',240), cm('ashwin','Saving this as my wallpaper.',180)] },
-    { id: 'p03', author: 'ashwin', kind: 'art', caption: 'Weekend desk setup. Trying to keep it simple. #desk #minimal', location: 'Bengaluru, India', likes: 47, liked: false, saved: false, ts: now - 8 * H,
-      comments: [cm('maya.codes','The lamp 👌',300), cm('theo.frames','Clean.',280)] },
-    { id: 'p04', author: 'lina.draws', kind: 'art', caption: 'Sketchbook page 42: market morning. #sketch #illustration', location: 'Seoul, South Korea', likes: 208, liked: false, saved: false, ts: now - 11 * H,
-      comments: [cm('studio.noon','Love the loose lines.',400)] },
-    { id: 'p05', author: 'studio.noon', kind: 'art', caption: 'New identity for a neighborhood coffee bar. Palette: oat, clay, ink. #design #branding', location: 'Mumbai, India', likes: 764, liked: false, saved: true, ts: now - 20 * H,
-      comments: [cm('maya.codes','The type pairing!',600), cm('lina.draws','Oat and clay is perfect.',520), cm('theo.frames','Would hang this on my wall.',480)] },
-    { id: 'p06', author: 'ravi.eats', kind: 'art', caption: 'Sunday thali. Three hours in the kitchen, eleven minutes to finish. #food #homecooking', location: 'Pune, India', likes: 431, liked: false, saved: false, ts: now - 26 * H,
-      comments: [cm('ashwin','That dal looks unreal.',900), cm('studio.noon','Save a plate for me.',800)] },
-    { id: 'p07', author: 'ashwin', kind: 'art', caption: 'First week on GenTeam — learning to hand work to the team. #life', location: '', likes: 62, liked: false, saved: false, ts: now - 30 * H,
-      comments: [cm('maya.codes','How is it going?',1500), cm('lina.draws','Welcome aboard!',1440)] },
-    { id: 'p08', author: 'maya.codes', kind: 'art', caption: 'Tiny tip: aspect-ratio 4/5 keeps a feed image from jumping while it loads. #css #webdev', location: '', likes: 189, liked: false, saved: false, ts: now - 44 * H,
-      comments: [cm('theo.frames','Learned this the hard way.',2000)] },
-    { id: 'p09', author: 'theo.frames', kind: 'art', caption: 'Last light on the terrace. #goldenhour', location: 'Bengaluru, India', likes: 296, liked: false, saved: false, ts: now - 52 * H,
-      comments: [cm('lina.draws','Golden hour never misses.',2600)] },
-    { id: 'p10', author: 'lina.draws', kind: 'art', caption: 'Trying a looser brush. #sketch', location: '', likes: 145, liked: false, saved: false, ts: now - 70 * H, comments: [] },
-    { id: 'p11', author: 'studio.noon', kind: 'art', caption: 'Grid studies — testing how twelve columns feel on a phone. #design #ui', location: '', likes: 229, liked: false, saved: false, ts: now - 96 * H,
-      comments: [cm('maya.codes','Twelve is a lot on mobile — curious how it lands.',4000)] }
-  ];
-  var stories = [
-    { handle: 'maya.codes',  seed: 'story-maya',   ts: now - 40 * M,  seen: false },
-    { handle: 'theo.frames', seed: 'story-theo',   ts: now - 2 * H,   seen: false },
-    { handle: 'lina.draws',  seed: 'story-lina',   ts: now - 3 * H,   seen: false },
-    { handle: 'studio.noon', seed: 'story-studio', ts: now - 5 * H,   seen: false },
-    { handle: 'ravi.eats',   seed: 'story-ravi',   ts: now - 7 * H,   seen: false }
-  ];
-  var notifications = [
-    { id: 'n1', type: 'like',    from: 'maya.codes',  postId: 'p03', text: 'liked your post.',              ts: now - 45 * M,  read: false },
-    { id: 'n2', type: 'comment', from: 'theo.frames', postId: 'p03', text: 'commented: “Clean.”',           ts: now - 4 * H,   read: false },
-    { id: 'n3', type: 'follow',  from: 'lina.draws',  postId: null,  text: 'started following you.',         ts: now - 6 * H,   read: true },
-    { id: 'n4', type: 'like',    from: 'studio.noon', postId: 'p07', text: 'liked your post.',              ts: now - 20 * H,  read: true }
-  ];
-  return { v: 1, me: me, users: users, posts: posts, stories: stories, notifications: notifications };
+function pById(id){ for (var i = 0; i < state.posts.length; i++) if (state.posts[i].id === id) return state.posts[i]; return null; }
+function pByIdAnywhere(id){ return pById(id); }
+function profileById(id){ for (var i = 0; i < state.profiles.length; i++) if (state.profiles[i].id === id) return state.profiles[i]; return null; }
+function profileByHandle(h){ for (var i = 0; i < state.profiles.length; i++) if (state.profiles[i].handle === h) return state.profiles[i]; return null; }
+function likedByMe(p){ return !!(me && p.likes && p.likes.some(function(l){ return l.user_id === me.id; })); }
+function isFollowing(id){ if (!me) return false; return state.follows.some(function(f){ return f.follower === me.id && f.following === id; }); }
+function followCounts(id){
+  var followers = 0, following = 0;
+  state.follows.forEach(function(f){ if (f.following === id) followers++; if (f.follower === id) following++; });
+  return { followers: followers, following: following };
 }
-
-function load(){
-  try {
-    var raw = localStorage.getItem(KEY);
-    if (raw){
-      var s = JSON.parse(raw);
-      if (s && s.v === 1 && s.me && s.posts) return s;
-    }
-  } catch (e) {}
-  return seed();
-}
-function save(){
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
-}
-function postById(id){
-  for (var i = 0; i < state.posts.length; i++) if (state.posts[i].id === id) return state.posts[i];
-  return null;
+function sortedComments(p){
+  return (p.comments || []).slice().sort(function(a, b){ return new Date(a.created_at) - new Date(b.created_at); });
 }
 
 /* =========================================================
@@ -455,17 +431,16 @@ function rich(t){
     .replace(/#([A-Za-z0-9_]+)/g, '<span class="tag">#$1</span>')
     .replace(/@([A-Za-z0-9_.]+)/g, '<a class="mention" href="#/profile/$1">@$1</a>');
 }
-function likesText(p){ return fmt(p.likes) + (p.likes === 1 ? ' like' : ' likes'); }
-
-function mediaHtml(p, ctx){
-  if (p.kind === 'photo' && p.image){
-    return '<img src="' + p.image + '" alt="' + esc(p.caption ? 'Photo: ' + p.caption : 'Shared photo') + '" loading="lazy">';
-  }
+function likesText(p){
+  var n = (p.likes || []).length;
+  return fmt(n) + (n === 1 ? ' like' : ' likes');
+}
+function mediaHtml(p){
+  if (p.image_url) return '<img src="' + esc(p.image_url) + '" alt="' + esc(p.caption ? p.caption.slice(0, 120) : 'Shared photo') + '" loading="lazy">';
   return artSvg(p.id);
 }
-
 function commentsHtml(p, all){
-  var cs = p.comments || [];
+  var cs = sortedComments(p);
   if (!cs.length) return '';
   var h = '';
   var shown = cs;
@@ -475,18 +450,18 @@ function commentsHtml(p, all){
   }
   for (var i = 0; i < shown.length; i++){
     var c = shown[i];
-    h += '<div class="comment"><a class="name" href="#/profile/' + esc(c.author) + '">' + esc(c.author) + '</a>' + rich(c.text) + '</div>';
+    var handle = c.author ? c.author.handle : 'someone';
+    h += '<div class="comment"><a class="name" href="#/profile/' + esc(handle) + '">' + esc(handle) + '</a>' + rich(c.text) + '</div>';
   }
   return h;
 }
-
 function postHtml(p, allComments){
-  var u = userName(p.author);
-  var liked = !!p.liked, saved = !!p.saved;
+  var u = p.author || { handle: 'unknown', name: 'Unknown' };
+  var liked = likedByMe(p), saved = state.savedIds.has(p.id);
   return '<article class="post" data-post="' + p.id + '">' +
     '<header class="post-head">' +
-      '<a href="#/profile/' + esc(p.author) + '" aria-label="' + esc(u) + ' profile">' + avatar(p.author, u, 34) + '</a>' +
-      '<div class="who"><a class="name" href="#/profile/' + esc(p.author) + '">' + esc(u) + '</a>' +
+      '<a href="#/profile/' + esc(u.handle) + '" aria-label="' + esc(u.name || u.handle) + ' profile">' + avatar(u.handle, u.name || u.handle, 34) + '</a>' +
+      '<div class="who"><a class="name" href="#/profile/' + esc(u.handle) + '">' + esc(u.handle) + '</a>' +
         (p.location ? '<span class="loc">' + esc(p.location) + '</span>' : '') +
       '</div>' +
     '</header>' +
@@ -500,46 +475,75 @@ function postHtml(p, allComments){
     '</div>' +
     '<div class="meta">' +
       '<div class="likes" data-likes="' + p.id + '">' + likesText(p) + '</div>' +
-      (p.caption ? '<p class="caption"><a class="name" href="#/profile/' + esc(p.author) + '">' + esc(p.author) + '</a>' + rich(p.caption) + '</p>' : '') +
+      (p.caption ? '<p class="caption"><a class="name" href="#/profile/' + esc(u.handle) + '">' + esc(u.handle) + '</a>' + rich(p.caption) + '</p>' : '') +
       '<div class="comments-block" data-comments="' + p.id + '" data-all="' + (allComments ? '1' : '0') + '">' + commentsHtml(p, allComments) + '</div>' +
       '<form class="add-comment" data-act="comment-form" data-post="' + p.id + '">' +
         '<input type="text" name="text" placeholder="Add a comment…" aria-label="Add a comment" autocomplete="off" maxlength="300">' +
         '<button type="submit" disabled>Post</button>' +
       '</form>' +
-      '<time class="time" datetime="' + new Date(p.ts).toISOString() + '">' + rel(p.ts) + '</time>' +
+      '<time class="time" datetime="' + new Date(p.created_at).toISOString() + '">' + rel(p.created_at) + '</time>' +
     '</div>' +
   '</article>';
 }
-
 function tileHtml(p){
-  var u = userName(p.author);
-  return '<button class="tile" type="button" data-act="open-post" data-post="' + p.id + '" aria-label="Open post by ' + esc(u) + '">' +
+  var u = p.author || { handle: 'unknown', name: 'Unknown' };
+  return '<button class="tile" type="button" data-act="open-post" data-post="' + p.id + '" aria-label="Open post by ' + esc(u.handle) + '">' +
     mediaHtml(p) +
-    '<span class="hover"><span>' + icon('heart', true) + '<b data-tile-likes="' + p.id + '">' + fmt(p.likes) + '</b></span>' +
-    '<span>' + icon('comment') + '<b data-tile-comments="' + p.id + '">' + (p.comments ? p.comments.length : 0) + '</b></span></span>' +
+    '<span class="hover"><span>' + icon('heart', true) + '<b data-tile-likes="' + p.id + '">' + fmt((p.likes || []).length) + '</b></span>' +
+    '<span>' + icon('comment') + '<b data-tile-comments="' + p.id + '">' + (p.comments || []).length + '</b></span></span>' +
   '</button>';
 }
 
+/* ---------- auth ---------- */
+function viewAuth(){
+  var signup = ui.authMode === 'signup';
+  return '<div class="auth">' +
+    '<div class="logo"><span class="mark" aria-hidden="true"></span><h1>Swet</h1></div>' +
+    '<p class="sub">' + (signup ? 'Create your account' : 'Log in to see your feed') + '</p>' +
+    '<form id="auth-form" novalidate>' +
+      (signup ? '<input name="name" type="text" placeholder="Your name" autocomplete="name" maxlength="50" required>' +
+                '<input name="handle" type="text" placeholder="Username (letters, numbers, . or _)" autocomplete="username" maxlength="30" required>' : '') +
+      '<input name="email" type="email" placeholder="Email" autocomplete="email" required>' +
+      '<input name="password" type="password" placeholder="Password (6+ characters)" autocomplete="' + (signup ? 'new-password' : 'current-password') + '" minlength="6" required>' +
+      '<p class="err" role="alert">' + esc(ui.authError) + '</p>' +
+      '<button class="btn full" type="submit"' + (ui.busy ? ' disabled' : '') + '>' + (ui.busy ? 'One moment…' : (signup ? 'Create account' : 'Log in')) + '</button>' +
+    '</form>' +
+    '<p class="switch">' + (signup ? 'Already have an account?' : 'New to Swet?') +
+      ' <button type="button" data-act="auth-mode">' + (signup ? 'Log in' : 'Create an account') + '</button></p>' +
+    (signup ? '<p class="small">Be kind: no abuse, no spam — posts with a photo are visible to everyone on Swet.</p>' : '') +
+  '</div>';
+}
+
 /* ---------- home ---------- */
+function storyList(){
+  var seen = {}, out = [];
+  state.posts.forEach(function(p){
+    var h = p.author ? p.author.handle : null;
+    if (h && !seen[h]){ seen[h] = true; out.push({ handle: h, author: p.author, post: p }); }
+  });
+  return out.slice(0, 8);
+}
 function storiesHtml(){
-  var meU = state.me;
-  var out = '<a class="story add" href="#/create" aria-label="Add to your story">' +
-    '<span class="ring"><span class="face" style="background:' + avColor(meU.handle) + '">' + esc(initials(meU.name)) + '</span>' +
-    '<span class="plus" aria-hidden="true">+</span></span>' +
-    '<span class="label">Your story</span></a>';
-  state.stories.forEach(function(s, i){
-    var nm = userName(s.handle);
-    out += '<button class="story' + (s.seen ? ' seen' : '') + '" type="button" data-act="open-story" data-idx="' + i + '" aria-label="Story from ' + esc(nm) + '">' +
-      '<span class="ring"><span class="face" style="background:' + avColor(s.handle) + '">' + esc(initials(nm)) + '</span></span>' +
+  var out = '';
+  if (me){
+    out += '<a class="story add" href="#/create" aria-label="Add to your story">' +
+      '<span class="ring"><span class="face" style="background:' + avColor(me.handle) + '">' + esc(initials(me.name)) + '</span>' +
+      '<span class="plus" aria-hidden="true">+</span></span>' +
+      '<span class="label">Your story</span></a>';
+  }
+  storyList().forEach(function(s, i){
+    out += '<button class="story" type="button" data-act="open-story" data-idx="' + i + '" aria-label="Story from ' + esc(s.handle) + '">' +
+      '<span class="ring"><span class="face" style="background:' + avColor(s.handle) + '">' + esc(initials(s.author.name || s.handle)) + '</span></span>' +
       '<span class="label">' + esc(s.handle) + '</span></button>';
   });
   return out;
 }
 function viewHome(){
-  var posts = state.posts.slice().sort(function(a, b){ return b.ts - a.ts; });
+  var posts = state.posts.slice().sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
   return '<section class="stories" aria-label="Stories">' + storiesHtml() + '</section>' +
-    '<section class="feed" aria-label="Feed">' + posts.map(function(p){ return postHtml(p, false); }).join('') + '</section>' +
-    '<div class="foot-note"><span class="muted">You are all caught up.</span></div>';
+    (posts.length
+      ? '<section class="feed" aria-label="Feed">' + posts.map(function(p){ return postHtml(p, false); }).join('') + '</section><div class="foot-note"><span class="muted">You are all caught up.</span></div>'
+      : '<div class="empty"><b>No posts yet</b>Tap the + tab to share the first photo.</div>');
 }
 
 /* ---------- explore ---------- */
@@ -554,37 +558,34 @@ function allTags(){
   return Object.keys(counts).sort(function(a, b){ return counts[b] - counts[a]; }).slice(0, 6);
 }
 function chipsHtml(){
-  var tags = allTags();
   var out = '<button class="chip' + (ui.tag === 'all' ? ' on' : '') + '" type="button" data-act="tag" data-tag="all">All</button>';
-  tags.forEach(function(t){
+  allTags().forEach(function(t){
     out += '<button class="chip' + (ui.tag === t ? ' on' : '') + '" type="button" data-act="tag" data-tag="' + esc(t) + '">#' + esc(t) + '</button>';
   });
   return out;
 }
 function exploreResults(){
   var q = ui.q.trim().toLowerCase();
-  var posts = state.posts.slice().sort(function(a, b){ return b.ts - a.ts; });
+  var posts = state.posts.slice().sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
   if (ui.tag !== 'all'){
     var re = new RegExp('#' + ui.tag + '\\b', 'i');
     posts = posts.filter(function(p){ return re.test(p.caption || ''); });
   }
   if (q){
     posts = posts.filter(function(p){
-      var hay = (p.caption || '') + ' ' + p.author + ' ' + userName(p.author) + ' ' + (p.location || '');
+      var hay = (p.caption || '') + ' ' + (p.author ? p.author.handle + ' ' + p.author.name : '') + ' ' + (p.location || '');
       return hay.toLowerCase().indexOf(q) !== -1;
     });
   }
   var html = '';
   if (q){
-    var hits = Object.keys(state.users).filter(function(h){
-      return h !== state.me.handle && (h.toLowerCase().indexOf(q) !== -1 || state.users[h].name.toLowerCase().indexOf(q) !== -1);
-    }).slice(0, 3);
-    if (state.me.handle.indexOf(q) !== -1 || state.me.name.toLowerCase().indexOf(q) !== -1) hits.unshift(state.me.handle);
+    var hits = state.profiles.filter(function(u){
+      return u.handle.toLowerCase().indexOf(q) !== -1 || (u.name || '').toLowerCase().indexOf(q) !== -1;
+    }).slice(0, 4);
     if (hits.length){
-      html += '<div class="sec-label">Accounts</div><div class="acct-list">' + hits.map(function(h){
-        var u = userOf(h);
-        return '<a class="acct" href="#/profile/' + esc(h) + '">' + avatar(h, u.name, 40) +
-          '<span class="who"><span class="name">' + esc(u.name) + '</span><span class="handle">@' + esc(h) + '</span></span>' +
+      html += '<div class="sec-label">Accounts</div><div class="acct-list">' + hits.map(function(u){
+        return '<a class="acct" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name, 40) +
+          '<span class="who"><span class="name">' + esc(u.name || u.handle) + '</span><span class="handle">@' + esc(u.handle) + '</span></span>' +
           '<span class="muted" style="font-size:12px">View</span></a>';
       }).join('') + '</div>';
     }
@@ -593,7 +594,7 @@ function exploreResults(){
     html += '<div class="sec-label">' + (q ? posts.length + ' result' + (posts.length === 1 ? '' : 's') : 'Explore') + '</div>' +
       '<div class="grid">' + posts.map(tileHtml).join('') + '</div>';
   } else {
-    html += '<div class="empty"><b>Nothing here yet</b>Try another search or tag.</div>';
+    html += '<div class="empty"><b>Nothing here yet</b>' + (state.posts.length ? 'Try another search or tag.' : 'Posts will appear here as people share them.') + '</div>';
   }
   return html;
 }
@@ -605,84 +606,103 @@ function viewExplore(){
 }
 
 /* ---------- create ---------- */
-function newDraft(){
-  return { seed: 'draft-' + Math.random().toString(36).slice(2, 9), photo: null, caption: '', location: '' };
-}
+function newDraft(){ return { file: null, url: null, caption: '', location: '' }; }
 function viewCreate(){
   var d = ui.draft;
+  var preview = d.url ? '<img src="' + d.url + '" alt="Your selected photo">' : artSvg('draft-' + (me ? me.handle : 'swet'));
   return '<div class="create">' +
     '<h1 class="page-title">New post</h1>' +
-    '<div class="preview" id="preview">' + (d.photo ? '<img src="' + d.photo + '" alt="Your selected photo">' : artSvg(d.seed)) + '</div>' +
+    '<div class="preview" id="preview">' + preview + '</div>' +
     '<div class="create-tools">' +
-      '<button class="btn ghost" type="button" data-act="shuffle">Shuffle art</button>' +
-      '<label class="btn ghost file-label">Choose photo<input type="file" accept="image/*" id="photo-input" aria-label="Choose a photo"></label>' +
-      (d.photo ? '<button class="btn ghost" type="button" data-act="remove-photo">Remove photo</button>' : '') +
+      '<label class="btn ghost file-label">' + (d.file ? 'Change photo' : 'Choose photo') + '<input type="file" accept="image/*" id="photo-input" aria-label="Choose a photo"></label>' +
+      (d.file ? '<button class="btn ghost" type="button" data-act="remove-photo">Remove photo</button>' : '') +
     '</div>' +
     '<div class="field"><label for="caption">Caption</label><textarea id="caption" placeholder="Write a caption… add #tags" maxlength="500">' + esc(d.caption) + '</textarea></div>' +
     '<div class="field"><label for="location">Location (optional)</label><input id="location" type="text" value="' + esc(d.location) + '" placeholder="Add a location" maxlength="60"></div>' +
-    '<button class="btn full" type="button" data-act="publish">Share post</button>' +
-    '<p class="hint">Posts stay on this device in your browser. Nothing leaves it.</p>' +
+    '<button class="btn full" type="button" data-act="publish"' + (ui.publishing ? ' disabled' : '') + '>' + (ui.publishing ? 'Sharing…' : 'Share post') + '</button>' +
+    '<p class="hint">' + (d.file ? 'Your photo is uploaded to Swet and visible to everyone.' : 'No photo picked — Swet will use a generated cover for this post.') + '</p>' +
   '</div>';
 }
 
 /* ---------- activity ---------- */
+function activityItems(){
+  var items = [];
+  if (!me) return items;
+  state.posts.forEach(function(p){
+    if (!p.author || p.author.id !== me.id) return;
+    (p.likes || []).forEach(function(l){
+      var u = profileById(l.user_id);
+      if (u && u.id !== me.id) items.push({ type: 'like', from: u, post: p, ts: l.created_at });
+    });
+    (p.comments || []).forEach(function(c){
+      if (c.author && c.author.id !== me.id) items.push({ type: 'comment', from: c.author, post: p, text: c.text, ts: c.created_at });
+    });
+  });
+  state.follows.forEach(function(f){
+    if (f.following === me.id){
+      var u = profileById(f.follower);
+      if (u) items.push({ type: 'follow', from: u, ts: f.created_at });
+    }
+  });
+  items.sort(function(a, b){ return new Date(b.ts) - new Date(a.ts); });
+  return items.slice(0, 40);
+}
 function viewActivity(){
-  var items = state.notifications.slice().sort(function(a, b){ return b.ts - a.ts; });
+  var items = activityItems();
   if (!items.length) return '<div class="page-head"><h1 class="page-title">Activity</h1></div><div class="empty"><b>No activity yet</b>Likes, comments and new followers show up here.</div>';
-  return '<div class="page-head"><h1 class="page-title">Activity</h1></div>' +
-    '<ul class="activity">' + items.map(function(n){
-      var u = userName(n.from);
-      var post = n.postId ? postById(n.postId) : null;
-      var inner = avatar(n.from, u, 40) +
-        '<span class="who"><b>' + esc(n.from) + '</b> ' + esc(n.text) + '</span>' +
-        (post ? '<span class="thumb">' + mediaHtml(post) + '</span>' : '') +
-        '<span class="when">' + rel(n.ts) + '</span>' +
-        (n.read ? '' : '<span class="unread" aria-label="Unread"></span>');
-      if (post){
-        return '<li><button class="act" type="button" style="width:100%;border-left:0;border-right:0;border-top:0;background:none;text-align:left" data-act="open-post" data-post="' + post.id + '">' + inner + '</button></li>';
-      }
-      return '<li><a class="act" href="#/profile/' + esc(n.from) + '">' + inner + '</a></li>';
-    }).join('') + '</ul>';
+  return '<div class="page-head"><h1 class="page-title">Activity</h1></div><ul class="activity">' + items.map(function(n){
+    var u = n.from;
+    var inner = avatar(u.handle, u.name || u.handle, 40) +
+      '<span class="who"><b>' + esc(u.handle) + '</b> ' +
+      (n.type === 'like' ? 'liked your post.' : (n.type === 'comment' ? 'commented: “' + esc(n.text || '') + '”' : 'started following you.')) +
+      '</span>' +
+      (n.post ? '<span class="thumb">' + mediaHtml(n.post) + '</span>' : '') +
+      '<span class="when">' + rel(n.ts) + '</span>';
+    if (n.post){
+      return '<li><button class="act" type="button" style="width:100%;border-left:0;border-right:0;border-top:0;background:none;text-align:left" data-act="open-post" data-post="' + n.post.id + '">' + inner + '</button></li>';
+    }
+    return '<li><a class="act" href="#/profile/' + esc(u.handle) + '">' + inner + '</a></li>';
+  }).join('') + '</ul>';
 }
 
 /* ---------- profile ---------- */
 function viewProfile(handle){
-  var isMe = handle === state.me.handle;
-  var u = isMe ? state.me : state.users[handle];
-  if (!u){
-    return '<div class="page-head"><h1 class="page-title">Profile</h1></div>' +
-      '<div class="empty"><b>No account named @' + esc(handle) + '</b>Try searching for someone else.</div>';
-  }
-  var mine = state.posts.filter(function(p){ return p.author === handle; }).sort(function(a, b){ return b.ts - a.ts; });
-  var shown = isMe && ui.profileTab === 'saved' ? state.posts.filter(function(p){ return p.saved; }) : mine;
-  var title = esc(u.name);
+  var prof = profileByHandle(handle);
+  if (!prof) return '<div class="page-head"><h1 class="page-title">Profile</h1></div><div class="empty"><b>No account named @' + esc(handle) + '</b>Try searching for someone else.</div>';
+  var isMe = !!(me && prof.id === me.id);
+  var mine = state.posts.filter(function(p){ return p.author && p.author.id === prof.id; })
+    .sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
+  var shown = isMe && ui.profileTab === 'saved'
+    ? state.posts.filter(function(p){ return state.savedIds.has(p.id); }).sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); })
+    : mine;
+  var counts = followCounts(prof.id);
   var html = '<div class="profile">' +
     '<div class="profile-head">' +
-      '<span class="big-avatar" style="background:' + avColor(handle) + '" aria-hidden="true">' + esc(initials(u.name)) + '</span>' +
+      '<span class="big-avatar" style="background:' + avColor(prof.handle) + '" aria-hidden="true">' + esc(initials(prof.name || prof.handle)) + '</span>' +
       '<div class="stats">' +
         '<div class="stat"><b>' + fmt(mine.length) + '</b><span>posts</span></div>' +
-        '<div class="stat"><b>' + fmtShort(u.followers) + '</b><span>followers</span></div>' +
-        '<div class="stat"><b>' + fmtShort(u.following) + '</b><span>following</span></div>' +
+        '<div class="stat"><b>' + fmtShort(counts.followers) + '</b><span>followers</span></div>' +
+        '<div class="stat"><b>' + fmtShort(counts.following) + '</b><span>following</span></div>' +
       '</div>' +
     '</div>';
 
   if (isMe && ui.editing){
     html += '<div class="edit-form">' +
-      '<div class="field"><label for="edit-name">Name</label><input id="edit-name" type="text" value="' + esc(state.me.name) + '" maxlength="50"></div>' +
-      '<div class="field"><label for="edit-bio">Bio</label><textarea id="edit-bio" maxlength="160">' + esc(state.me.bio) + '</textarea></div>' +
+      '<div class="field"><label for="edit-name">Name</label><input id="edit-name" type="text" value="' + esc(me.name || '') + '" maxlength="50"></div>' +
+      '<div class="field"><label for="edit-bio">Bio</label><textarea id="edit-bio" maxlength="160">' + esc(me.bio || '') + '</textarea></div>' +
       '<div class="profile-actions"><button class="btn" type="button" data-act="save-profile">Save</button>' +
       '<button class="btn ghost" type="button" data-act="edit-profile">Cancel</button></div></div>';
   } else {
-    html += '<div class="profile-bio"><span class="name">' + title + '</span>' +
-      (u.bio ? esc(u.bio) : '<span class="muted">No bio yet.</span>') + '</div>';
+    html += '<div class="profile-bio"><span class="name">' + esc(prof.name || prof.handle) + '</span><span class="muted">@' + esc(prof.handle) + '</span> ' +
+      (prof.bio ? esc(prof.bio) : '<span class="muted">No bio yet.</span>') + '</div>';
     if (isMe){
       html += '<div class="profile-actions">' +
         '<button class="btn ghost" type="button" data-act="edit-profile">Edit profile</button>' +
-        '<button class="btn ghost" type="button" data-act="share-profile" data-handle="' + esc(handle) + '">Share profile</button>' +
+        '<button class="btn ghost" type="button" data-act="share-profile" data-handle="' + esc(prof.handle) + '">Share profile</button>' +
       '</div>';
     } else {
-      var f = !!u.followed;
-      html += '<div class="profile-actions"><button class="btn' + (f ? ' ghost' : '') + '" type="button" data-act="follow" data-handle="' + esc(handle) + '" aria-pressed="' + f + '">' + (f ? 'Following' : 'Follow') + '</button></div>';
+      var f = isFollowing(prof.id);
+      html += '<div class="profile-actions"><button class="btn' + (f ? ' ghost' : '') + '" type="button" data-act="follow" data-handle="' + esc(prof.handle) + '" aria-pressed="' + f + '">' + (f ? 'Following' : 'Follow') + '</button></div>';
     }
   }
 
@@ -703,17 +723,15 @@ function viewProfile(handle){
   }
 
   html += '</div>';
-  if (isMe){
-    html += '<div class="foot-note"><button class="link-btn" type="button" data-act="reset">Reset demo data</button></div>';
-  }
+  if (isMe) html += '<div class="foot-note"><button class="link-btn" type="button" data-act="signout">Sign out of Swet</button></div>';
   return html;
 }
 
 /* =========================================================
-   Targeted refresh after like / save / comment
+   Targeted DOM refresh
    ========================================================= */
 function refreshPost(id){
-  var p = postById(id);
+  var p = pById(id);
   if (!p) return;
   var nodes = document.querySelectorAll('[data-likes="' + id + '"]');
   for (var i = 0; i < nodes.length; i++) nodes[i].textContent = likesText(p);
@@ -721,28 +739,28 @@ function refreshPost(id){
   for (var j = 0; j < coms.length; j++) coms[j].innerHTML = commentsHtml(p, coms[j].getAttribute('data-all') === '1');
   var likeBtns = document.querySelectorAll('[data-act="like"][data-post="' + id + '"]');
   for (var k = 0; k < likeBtns.length; k++){
-    var b = likeBtns[k];
-    b.classList.toggle('liked', !!p.liked);
-    b.setAttribute('aria-pressed', String(!!p.liked));
-    b.setAttribute('aria-label', p.liked ? 'Unlike' : 'Like');
-    b.innerHTML = icon('heart', !!p.liked);
+    var b = likeBtns[k], liked = likedByMe(p);
+    b.classList.toggle('liked', liked);
+    b.setAttribute('aria-pressed', String(liked));
+    b.setAttribute('aria-label', liked ? 'Unlike' : 'Like');
+    b.innerHTML = icon('heart', liked);
   }
   var saveBtns = document.querySelectorAll('[data-act="save"][data-post="' + id + '"]');
   for (var m = 0; m < saveBtns.length; m++){
-    var sb = saveBtns[m];
-    sb.classList.toggle('saved', !!p.saved);
-    sb.setAttribute('aria-pressed', String(!!p.saved));
-    sb.setAttribute('aria-label', p.saved ? 'Remove from saved' : 'Save');
-    sb.innerHTML = icon('bookmark', !!p.saved);
+    var sb2 = saveBtns[m], saved = state.savedIds.has(id);
+    sb2.classList.toggle('saved', saved);
+    sb2.setAttribute('aria-pressed', String(saved));
+    sb2.setAttribute('aria-label', saved ? 'Remove from saved' : 'Save');
+    sb2.innerHTML = icon('bookmark', saved);
   }
   var tl = document.querySelectorAll('[data-tile-likes="' + id + '"]');
-  for (var n = 0; n < tl.length; n++) tl[n].textContent = fmt(p.likes);
+  for (var n = 0; n < tl.length; n++) tl[n].textContent = fmt((p.likes || []).length);
   var tc = document.querySelectorAll('[data-tile-comments="' + id + '"]');
   for (var o = 0; o < tc.length; o++) tc[o].textContent = (p.comments || []).length;
 }
 
 /* =========================================================
-   Actions
+   Mutations
    ========================================================= */
 function toast(msg){
   var el = document.getElementById('toast');
@@ -752,22 +770,40 @@ function toast(msg){
   toast._t = setTimeout(function(){ el.classList.remove('show'); }, 2200);
 }
 
-function likePost(id, forceLike){
-  var p = postById(id);
-  if (!p) return;
-  if (forceLike && p.liked) return;
-  if (forceLike){ p.liked = true; p.likes += 1; }
-  else { p.liked = !p.liked; p.likes += p.liked ? 1 : -1; }
-  save();
-  refreshPost(id);
+async function likePost(id, forceLike){
+  var p = pById(id);
+  if (!p || !me) return;
+  var mine = (p.likes || []).find(function(l){ return l.user_id === me.id; });
+  if (forceLike && mine) return;
+  if (mine){
+    p.likes = p.likes.filter(function(l){ return l.user_id !== me.id; });
+    refreshPost(id);
+    var del = await sb.from('swet_likes').delete().eq('post_id', id).eq('user_id', me.id);
+    if (del.error) toast('Could not update like');
+  } else {
+    p.likes = p.likes || [];
+    p.likes.push({ user_id: me.id, created_at: new Date().toISOString() });
+    refreshPost(id);
+    var ins = await sb.from('swet_likes').insert({ post_id: id, user_id: me.id });
+    if (ins.error) toast('Could not save like');
+  }
 }
-function savePost(id){
-  var p = postById(id);
-  if (!p) return;
-  p.saved = !p.saved;
-  save();
-  refreshPost(id);
-  toast(p.saved ? 'Saved to your collection' : 'Removed from saved');
+async function savePost(id){
+  var p = pById(id);
+  if (!p || !me) return;
+  if (state.savedIds.has(id)){
+    state.savedIds.delete(id);
+    refreshPost(id);
+    var del = await sb.from('swet_saved').delete().eq('post_id', id).eq('user_id', me.id);
+    if (del.error) toast('Could not update saved');
+    toast('Removed from saved');
+  } else {
+    state.savedIds.add(id);
+    refreshPost(id);
+    var ins = await sb.from('swet_saved').insert({ post_id: id, user_id: me.id });
+    if (ins.error) toast('Could not save post');
+    toast('Saved to your collection');
+  }
 }
 function burstHeart(artEl){
   var old = artEl.querySelector('.burst');
@@ -788,37 +824,106 @@ function sharePost(id){
   }
 }
 
-function publish(){
-  var cap = (ui.draft.caption || '').trim();
+async function publish(){
+  if (ui.publishing || !me) return;
+  ui.publishing = true;
+  render();
+  var caption = (ui.draft.caption || '').trim();
   var loc = (ui.draft.location || '').trim();
-  var p = {
-    id: 'p' + Date.now().toString(36),
-    author: state.me.handle,
-    kind: ui.draft.photo ? 'photo' : 'art',
-    image: ui.draft.photo || null,
-    caption: cap,
-    location: loc,
-    likes: 0, liked: false, saved: false,
-    ts: Date.now(),
-    comments: []
-  };
-  state.posts.push(p);
-  save();
-  ui.draft = newDraft();
-  toast('Post shared');
-  if (location.hash === '#/home' || location.hash === '' || location.hash === '#/') render();
-  else location.hash = '#/home';
+  var imageUrl = '';
+  try {
+    if (ui.draft.file){
+      var file = ui.draft.file;
+      var ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+      var uid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
+      var path = me.id + '/' + uid + '.' + ext;
+      var up = await sb.storage.from('swet-media').upload(path, file, { contentType: file.type || 'image/jpeg' });
+      if (up.error){ ui.publishing = false; toast('Photo upload failed: ' + up.error.message); render(); return; }
+      imageUrl = sb.storage.from('swet-media').getPublicUrl(path).data.publicUrl;
+    }
+    var ins = await sb.from('swet_posts').insert({ author: me.id, caption: caption, location: loc, image_url: imageUrl });
+    if (ins.error){ ui.publishing = false; toast('Could not post: ' + ins.error.message); render(); return; }
+    ui.publishing = false;
+    ui.draft = newDraft();
+    toast('Post shared');
+    await loadAll();
+    if (window.location.hash === '#/home' || window.location.hash === '' || window.location.hash === '#/') render();
+    else window.location.hash = '#/home';
+  } catch (e) {
+    console.error('publish failed', e);
+    ui.publishing = false;
+    toast('Could not post');
+    render();
+  }
 }
 
-function toggleFollow(handle){
-  var u = state.users[handle];
-  if (!u) return;
-  u.followed = !u.followed;
-  u.followers += u.followed ? 1 : -1;
-  state.me.following += u.followed ? 1 : -1;
-  save();
+async function toggleFollow(handle){
+  var prof = profileByHandle(handle);
+  if (!prof || !me) return;
+  if (isFollowing(prof.id)){
+    state.follows = state.follows.filter(function(f){ return !(f.follower === me.id && f.following === prof.id); });
+    render();
+    var del = await sb.from('swet_follows').delete().eq('follower', me.id).eq('following', prof.id);
+    if (del.error) toast('Could not unfollow');
+    else toast('Unfollowed @' + handle);
+  } else {
+    state.follows.push({ follower: me.id, following: prof.id, created_at: new Date().toISOString() });
+    render();
+    var ins = await sb.from('swet_follows').insert({ follower: me.id, following: prof.id });
+    if (ins.error) toast('Could not follow');
+    else toast('Following @' + handle);
+  }
+}
+
+async function saveProfile(){
+  var nameEl = document.getElementById('edit-name');
+  var bioEl = document.getElementById('edit-bio');
+  var name = nameEl ? nameEl.value.trim() : (me.name || '');
+  var bio = bioEl ? bioEl.value.trim() : (me.bio || '');
+  ui.editing = false;
   render();
-  toast(u.followed ? 'Following @' + handle : 'Unfollowed @' + handle);
+  var upd = await sb.from('swet_profiles').update({ name: name, bio: bio }).eq('id', me.id).select('id, handle, name, bio').maybeSingle();
+  if (upd.error){ toast('Could not save profile'); return; }
+  if (upd.data) me = upd.data;
+  for (var i = 0; i < state.profiles.length; i++) if (state.profiles[i].id === me.id) state.profiles[i] = me;
+  buildTabs();
+  render();
+  toast('Profile updated');
+}
+
+async function doSignIn(email, password){
+  ui.busy = true; ui.authError = ''; render();
+  var r = await sb.auth.signInWithPassword({ email: email, password: password });
+  ui.busy = false;
+  if (r.error){ ui.authError = r.error.message; render(); return; }
+  session = r.data.session;
+  await afterLogin();
+}
+async function doSignUp(name, handle, email, password){
+  ui.busy = true; ui.authError = ''; render();
+  var h = String(handle || '').trim().toLowerCase().replace(/^@+/, '');
+  if (!/^[a-z0-9._]{3,30}$/.test(h)){ ui.busy = false; ui.authError = 'Usernames are 3–30 characters: letters, numbers, dots or underscores.'; render(); return; }
+  if (!name || !name.trim()){ ui.busy = false; ui.authError = 'Please add your name.'; render(); return; }
+  var taken = await sb.from('swet_profiles').select('id').eq('handle', h).limit(1);
+  if (taken.data && taken.data.length){ ui.busy = false; ui.authError = 'That username is taken — try another.'; render(); return; }
+  var r = await sb.auth.signUp({ email: email, password: password, options: { data: { name: name.trim(), handle: h } } });
+  ui.busy = false;
+  if (r.error){ ui.authError = r.error.message; render(); return; }
+  if (!r.data.session){
+    ui.authMode = 'signin';
+    ui.authError = 'Account created. Check your email to confirm it, then log in.';
+    render();
+    return;
+  }
+  session = r.data.session;
+  await afterLogin();
+}
+async function doSignOut(){
+  await sb.auth.signOut();
+  session = null; me = null; state = emptyState();
+  ui.modalPost = null; ui.story = null; ui.editing = false; ui.profileTab = 'posts'; ui.q = ''; ui.tag = 'all';
+  buildTabs();
+  render();
 }
 
 /* ---------- overlays ---------- */
@@ -833,7 +938,7 @@ function closeOverlay(){
   document.body.classList.remove('no-scroll');
 }
 function openPost(id){
-  var p = postById(id);
+  var p = pById(id);
   if (!p) return;
   clearTimeout(ui.storyTimer);
   ui.story = null;
@@ -851,29 +956,28 @@ function openPost(id){
   if (closeBtn) closeBtn.focus();
 }
 function openStory(i){
-  if (!state.stories[i]) return;
+  var list = storyList();
+  if (!list[i]) return;
   if (ui.modalPost) closeOverlay();
   ui.story = i;
-  state.stories[i].seen = true;
-  save();
   renderStory();
 }
 function renderStory(){
-  var i = ui.story;
-  var s = state.stories[i];
-  if (!s) { closeOverlay(); return; }
-  var nm = userName(s.handle);
-  var bars = state.stories.map(function(_, k){
-    return '<i class="' + (k < i ? 'done' : (k === i ? 'on' : '')) + '"></i>';
+  var list = storyList();
+  var s = list[ui.story];
+  if (!s){ closeOverlay(); return; }
+  var p = s.post;
+  var bars = list.map(function(_, k){
+    return '<i class="' + (k < ui.story ? 'done' : (k === ui.story ? 'on' : '')) + '"></i>';
   }).join('');
   var ov = document.getElementById('overlay');
   ov.className = 'overlay';
   ov.hidden = false;
-  ov.innerHTML = '<div class="story-view"><div class="story-frame" role="dialog" aria-modal="true" aria-label="Story from ' + esc(nm) + '">' +
-    '<div class="story-art">' + artSvg(s.seed) + '</div>' +
+  ov.innerHTML = '<div class="story-view"><div class="story-frame" role="dialog" aria-modal="true" aria-label="Story from ' + esc(s.handle) + '">' +
+    '<div class="story-art">' + mediaHtml(p) + '</div>' +
     '<div class="story-progress">' + bars + '</div>' +
-    '<div class="story-head">' + avatar(s.handle, nm, 32) +
-      '<span class="name">' + esc(s.handle) + '</span><span class="time">' + rel(s.ts) + '</span>' +
+    '<div class="story-head">' + avatar(s.handle, s.author.name || s.handle, 32) +
+      '<span class="name">' + esc(s.handle) + '</span><span class="time">' + rel(p.created_at) + '</span>' +
       '<button class="story-close" type="button" data-act="close-story" aria-label="Close story">' + icon('close') + '</button></div>' +
     '<div class="story-nav">' +
       '<button class="prev" type="button" data-act="story-prev" aria-label="Previous story"></button>' +
@@ -886,13 +990,52 @@ function renderStory(){
 }
 function nextStory(){
   if (ui.story == null) return;
-  if (ui.story + 1 < state.stories.length) openStory(ui.story + 1);
+  if (ui.story + 1 < storyList().length) openStory(ui.story + 1);
   else { closeOverlay(); render(); }
 }
 function prevStory(){
   if (ui.story == null) return;
   if (ui.story > 0) openStory(ui.story - 1);
   else { clearTimeout(ui.storyTimer); ui.storyTimer = setTimeout(nextStory, 5000); }
+}
+
+/* =========================================================
+   Data loading
+   ========================================================= */
+async function loadAll(){
+  var results = await Promise.all([
+    sb.from('swet_posts').select(POST_SELECT).order('created_at', { ascending: false }).limit(200),
+    sb.from('swet_profiles').select('id, handle, name, bio, created_at').limit(500),
+    sb.from('swet_follows').select('follower, following, created_at').limit(2000),
+    sb.from('swet_saved').select('post_id').eq('user_id', me.id).limit(1000)
+  ]);
+  var posts = results[0].data || [], profiles = results[1].data || [], follows = results[2].data || [], saved = results[3].data || [];
+  state.posts = posts;
+  state.profiles = profiles;
+  state.follows = follows;
+  state.savedIds = new Set(saved.map(function(s){ return s.post_id; }));
+  if (results[0].error) toast('Could not load posts');
+}
+async function ensureProfile(user){
+  var r = await sb.from('swet_profiles').select('id, handle, name, bio').eq('id', user.id).maybeSingle();
+  if (r.data) return r.data;
+  var meta = user.user_metadata || {};
+  var base = String(meta.handle || meta.name || 'user').toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 26);
+  if (base.length < 3) base = 'user' + user.id.replace(/-/g, '').slice(0, 6);
+  var name = meta.name || meta.full_name || base;
+  for (var i = 0; i < 6; i++){
+    var h = i === 0 ? base : base + i;
+    var ins = await sb.from('swet_profiles').insert({ id: user.id, handle: h, name: name, bio: '' }).select('id, handle, name, bio').maybeSingle();
+    if (!ins.error && ins.data) return ins.data;
+  }
+  return { id: user.id, handle: base, name: name, bio: '' };
+}
+async function afterLogin(){
+  var u = session.user;
+  me = await ensureProfile(u);
+  await loadAll();
+  buildTabs();
+  render();
 }
 
 /* =========================================================
@@ -906,14 +1049,21 @@ function route(){
 var ROUTES = { home: 1, explore: 1, create: 1, activity: 1, profile: 1 };
 
 function buildTabs(){
-  document.getElementById('tabbar').innerHTML =
+  var tabbar = document.getElementById('tabbar');
+  if (!me || !session){
+    tabbar.style.display = 'none';
+    document.getElementById('top-actions').innerHTML = '';
+    return;
+  }
+  tabbar.style.display = '';
+  tabbar.innerHTML =
     '<a class="tab" href="#/home" data-tab="home" aria-label="Home">' + icon('home') + '</a>' +
     '<a class="tab" href="#/explore" data-tab="explore" aria-label="Explore">' + icon('search') + '</a>' +
     '<a class="tab" href="#/create" data-tab="create" aria-label="Create a post">' + icon('plus') + '</a>' +
-    '<a class="tab" href="#/activity" data-tab="activity" aria-label="Activity">' + icon('heart') + '<span class="dot" id="act-dot" hidden></span></a>' +
-    '<a class="tab" href="#/profile/' + encodeURIComponent(state.me.handle) + '" data-tab="profile" aria-label="Profile">' + icon('user') + '</a>';
+    '<a class="tab" href="#/activity" data-tab="activity" aria-label="Activity">' + icon('heart') + '</a>' +
+    '<a class="tab" href="#/profile/' + encodeURIComponent(me.handle) + '" data-tab="profile" aria-label="Profile">' + icon('user') + '</a>';
   document.getElementById('top-actions').innerHTML =
-    '<a href="#/profile/' + encodeURIComponent(state.me.handle) + '" aria-label="Your profile">' + avatar(state.me.handle, state.me.name, 30) + '</a>';
+    '<a href="#/profile/' + encodeURIComponent(me.handle) + '" aria-label="Your profile">' + avatar(me.handle, me.name, 30) + '</a>';
 }
 function updateTabs(name){
   var tabs = document.querySelectorAll('.tab');
@@ -921,44 +1071,40 @@ function updateTabs(name){
     if (tabs[i].getAttribute('data-tab') === name) tabs[i].setAttribute('aria-current', 'page');
     else tabs[i].removeAttribute('aria-current');
   }
-  var dot = document.getElementById('act-dot');
-  if (dot){
-    var unread = state.notifications.some(function(n){ return !n.read; });
-    if (unread) dot.removeAttribute('hidden'); else dot.setAttribute('hidden', '');
-  }
 }
 
 function render(opts){
   opts = opts || {};
-  var r = route();
-  if (!ROUTES[r.name]) { r = { name: 'home', arg: '' }; }
+  var view = document.getElementById('view');
   var html = '';
+
+  if (!session || !me){
+    ui.lastRoute = 'auth/' + ui.authMode;
+    view.innerHTML = viewAuth();
+    updateTabs('');
+    window.scrollTo(0, 0);
+    return;
+  }
+
+  var r = route();
+  if (!ROUTES[r.name]) r = { name: 'home', arg: '' };
   if (r.name === 'home') html = viewHome();
   else if (r.name === 'explore') html = viewExplore();
   else if (r.name === 'create') html = viewCreate();
   else if (r.name === 'activity') html = viewActivity();
-  else if (r.name === 'profile') html = viewProfile(r.arg || state.me.handle);
+  else if (r.name === 'profile') html = viewProfile(r.arg || me.handle);
 
   var sameRoute = ui.lastRoute === r.name + '/' + r.arg;
   var y = window.scrollY;
-  var view = document.getElementById('view');
   view.innerHTML = html;
   updateTabs(r.name);
   ui.lastRoute = r.name + '/' + r.arg;
-  if (sameRoute && opts.keepScroll !== false) window.scrollTo(0, y);
-  else window.scrollTo(0, 0);
-
-  if (r.name === 'activity'){
-    setTimeout(function(){
-      var changed = false;
-      state.notifications.forEach(function(n){ if (!n.read){ n.read = true; changed = true; } });
-      if (changed){ save(); updateTabs(r.name); }
-    }, 1200);
-  }
+  if (sameRoute && opts.keepScroll !== false && !opts.reset) window.scrollTo(0, y);
+  else if (!opts.keepScroll) window.scrollTo(0, 0);
 }
 
 /* =========================================================
-   Event wiring
+   Events
    ========================================================= */
 var lastTap = { id: null, t: 0 };
 
@@ -968,8 +1114,8 @@ document.addEventListener('click', function(e){
     var id = art.getAttribute('data-post');
     var now = Date.now();
     if (lastTap.id === id && now - lastTap.t < 320){
-      var p = postById(id);
-      if (p && !p.liked){ likePost(id, true); burstHeart(art); }
+      var p = pById(id);
+      if (p && !likedByMe(p)){ likePost(id, true); burstHeart(art); }
       lastTap = { id: null, t: 0 };
     } else {
       lastTap = { id: id, t: now };
@@ -981,6 +1127,12 @@ document.addEventListener('click', function(e){
   if (el){
     var act = el.getAttribute('data-act');
     var postId = el.getAttribute('data-post');
+    if (act === 'auth-mode'){
+      ui.authMode = ui.authMode === 'signup' ? 'signin' : 'signup';
+      ui.authError = '';
+      render();
+      return;
+    }
     if (act === 'like') { likePost(postId); return; }
     if (act === 'save') { savePost(postId); return; }
     if (act === 'share') { sharePost(postId); return; }
@@ -992,7 +1144,7 @@ document.addEventListener('click', function(e){
       if (input){ input.scrollIntoView({ block: 'center', behavior: 'smooth' }); input.focus(); }
       return;
     }
-    if (act === 'close-overlay' || act === 'close-story') { closeOverlay(); if (ui.lastRoute && ui.lastRoute.indexOf('activity') === 0) render(); return; }
+    if (act === 'close-overlay' || act === 'close-story') { closeOverlay(); return; }
     if (act === 'story-next') { nextStory(); return; }
     if (act === 'story-prev') { prevStory(); return; }
     if (act === 'open-story') { openStory(parseInt(el.getAttribute('data-idx'), 10)); return; }
@@ -1004,37 +1156,17 @@ document.addEventListener('click', function(e){
       if (res) res.innerHTML = exploreResults();
       return;
     }
-    if (act === 'shuffle'){
-      ui.draft.photo = null;
-      ui.draft.seed = 'draft-' + Math.random().toString(36).slice(2, 9);
-      render();
-      return;
-    }
     if (act === 'remove-photo'){
-      ui.draft.photo = null;
+      if (ui.draft.url) URL.revokeObjectURL(ui.draft.url);
+      ui.draft.file = null; ui.draft.url = null;
       render();
       return;
     }
     if (act === 'publish'){ publish(); return; }
     if (act === 'follow'){ toggleFollow(el.getAttribute('data-handle')); return; }
     if (act === 'edit-profile'){ ui.editing = !ui.editing; render(); return; }
-    if (act === 'save-profile'){
-      var nameEl = document.getElementById('edit-name');
-      var bioEl = document.getElementById('edit-bio');
-      if (nameEl && nameEl.value.trim()) state.me.name = nameEl.value.trim();
-      if (bioEl) state.me.bio = bioEl.value.trim();
-      ui.editing = false;
-      save();
-      buildTabs();
-      render();
-      toast('Profile updated');
-      return;
-    }
-    if (act === 'profile-tab'){
-      ui.profileTab = el.getAttribute('data-tab');
-      render();
-      return;
-    }
+    if (act === 'save-profile'){ saveProfile(); return; }
+    if (act === 'profile-tab'){ ui.profileTab = el.getAttribute('data-tab'); render(); return; }
     if (act === 'share-profile'){
       var link = 'https://swet.app/@' + el.getAttribute('data-handle');
       if (navigator.clipboard && navigator.clipboard.writeText){
@@ -1044,45 +1176,46 @@ document.addEventListener('click', function(e){
       }
       return;
     }
-    if (act === 'reset'){
-      state = seed();
-      ui.q = ''; ui.tag = 'all'; ui.profileTab = 'posts'; ui.editing = false; ui.draft = newDraft();
-      save();
-      buildTabs();
-      render();
-      toast('Demo data reset');
-      return;
-    }
+    if (act === 'signout'){ doSignOut(); return; }
     return;
   }
 
-  if (e.target && e.target.id === 'overlay'){
-    closeOverlay();
-    if (ui.lastRoute && ui.lastRoute.indexOf('activity') === 0) render();
-  }
+  if (e.target && e.target.id === 'overlay') closeOverlay();
 });
 
 document.addEventListener('submit', function(e){
-  var form = e.target.closest ? e.target.closest('form[data-act="comment-form"]') : null;
+  var form = e.target;
   if (!form) return;
-  e.preventDefault();
-  var input = form.querySelector('input[name="text"]');
-  var text = (input.value || '').trim();
-  if (!text) return;
-  var id = form.getAttribute('data-post');
-  var p = postById(id);
-  if (!p) return;
-  p.comments = p.comments || [];
-  p.comments.push({ author: state.me.handle, text: text, ts: Date.now() });
-  save();
-  refreshPost(id);
-  form.reset();
-  var btn = form.querySelector('button[type="submit"]');
-  if (btn) btn.disabled = true;
-  if (!(ui.modalPost === id)) {
-    // keep the newest comment visible in the collapsed view
-    var block = form.parentElement.querySelector('[data-comments]');
-    if (block && block.getAttribute('data-all') !== '1') block.innerHTML = commentsHtml(p, false);
+  if (form.id === 'auth-form'){
+    e.preventDefault();
+    if (ui.busy) return;
+    var email = (form.email.value || '').trim();
+    var password = form.password.value || '';
+    if (!email || !password){ ui.authError = 'Email and password are required.'; render(); return; }
+    if (ui.authMode === 'signup') doSignUp(form.name.value, form.handle.value, email, password);
+    else doSignIn(email, password);
+    return;
+  }
+  if (form.getAttribute && form.getAttribute('data-act') === 'comment-form'){
+    e.preventDefault();
+    var input = form.querySelector('input[name="text"]');
+    var text = (input.value || '').trim();
+    if (!text) return;
+    var pid = form.getAttribute('data-post');
+    var p = pById(pid);
+    if (!p || !me) return;
+    input.value = '';
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    sb.from('swet_comments').insert({ post_id: pid, author: me.id, text: text })
+      .select('id, text, created_at, author:swet_profiles!swet_comments_author_fkey(id, handle, name)')
+      .single()
+      .then(function(r){
+        if (r.error){ toast('Could not add comment'); return; }
+        p.comments = p.comments || [];
+        p.comments.push(r.data);
+        refreshPost(pid);
+      });
   }
 });
 
@@ -1109,44 +1242,54 @@ document.addEventListener('change', function(e){
   if (t && t.id === 'photo-input' && t.files && t.files[0]){
     var file = t.files[0];
     if (!/^image\//.test(file.type)){ toast('That file is not an image'); return; }
-    if (file.size > 3 * 1024 * 1024){ toast('Pick an image under 3 MB'); return; }
-    var reader = new FileReader();
-    reader.onload = function(){
-      ui.draft.photo = String(reader.result);
-      render();
-      toast('Photo added');
-    };
-    reader.readAsDataURL(file);
+    if (file.size > 5 * 1024 * 1024){ toast('Pick an image under 5 MB'); return; }
+    if (ui.draft.url) URL.revokeObjectURL(ui.draft.url);
+    ui.draft.file = file;
+    ui.draft.url = URL.createObjectURL(file);
+    render();
+    toast('Photo added');
   }
 });
 
 document.addEventListener('keydown', function(e){
   if (e.key === 'Escape'){
-    if (ui.story != null || ui.modalPost != null){
-      closeOverlay();
-      if (ui.lastRoute && ui.lastRoute.indexOf('activity') === 0) render();
-    }
+    if (ui.story != null || ui.modalPost != null) closeOverlay();
     return;
   }
   if (ui.story != null){
-    if (e.key === 'ArrowRight'){ nextStory(); }
-    else if (e.key === 'ArrowLeft'){ prevStory(); }
+    if (e.key === 'ArrowRight') nextStory();
+    else if (e.key === 'ArrowLeft') prevStory();
   }
 });
 
 window.addEventListener('hashchange', function(){
-  if (ui.story != null || ui.modalPost != null) { clearTimeout(ui.storyTimer); ui.story = null; ui.modalPost = null; var ov = document.getElementById('overlay'); ov.hidden = true; ov.innerHTML = ''; document.body.classList.remove('no-scroll'); }
+  if (ui.story != null || ui.modalPost != null) closeOverlay();
   render();
 });
 
 /* =========================================================
    Boot
    ========================================================= */
-state = load();
-ui.draft = newDraft();
-buildTabs();
-render();
-})();
+async function boot(){
+  ui.draft = newDraft();
+  document.getElementById('tabbar').style.display = 'none';
+  document.getElementById('view').innerHTML = '<div class="loading">Loading Swet…</div>';
+  try {
+    var s = await sb.auth.getSession();
+    session = (s && s.data && s.data.session) || null;
+    if (session) await afterLogin();
+    else render();
+  } catch (err) {
+    document.getElementById('view').innerHTML = '<div class="empty"><b>Could not load Swet</b>Check your connection and reload.</div>';
+  }
+  sb.auth.onAuthStateChange(function(evt, sess){
+    if (evt === 'SIGNED_OUT'){
+      session = null; me = null; state = emptyState();
+      buildTabs(); render();
+    }
+  });
+}
+boot();
 </script>
 </body>
 </html>
