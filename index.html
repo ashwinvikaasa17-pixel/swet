@@ -310,6 +310,27 @@ img,svg{display:block;max-width:100%}
 .big-avatar-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .avatar-badge{position:absolute;right:0;bottom:0;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;border:2px solid var(--bg)}
 .avatar-badge svg{width:14px;height:14px}
+
+/* ---------- notes / privacy / stories / disappearing ---------- */
+.note-bubble{display:block;max-width:70px;margin-bottom:2px;padding:2px 6px;border:1px solid var(--line);border-radius:10px;background:var(--chip);color:var(--text);font-size:10px;line-height:1.25;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-inline{display:inline-block;margin-top:6px;padding:5px 10px;border:1px solid var(--line);border-radius:12px;background:var(--chip);font-size:12.5px;color:var(--text)}
+.priv-badge{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--muted);font-size:10.5px;letter-spacing:.02em}
+.switch-row{display:flex;align-items:center;gap:10px;padding:2px 0;font-size:13px;color:var(--text)}
+.switch-row input{width:18px;height:18px;accent-color:var(--accent)}
+.requests{margin-top:10px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.requests .sec-label{padding:10px 12px 2px}
+.req-row{display:flex;align-items:center;gap:10px;padding:8px 12px 10px}
+.req-who{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.25;font-size:13px}
+.req-row .btn{padding:7px 12px;font-size:12.5px}
+.chat-disappear{margin-left:auto;flex:0 0 auto;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--muted);font-size:11.5px;white-space:nowrap}
+.chat-disappear.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.disappear-note{margin:0;padding:8px 14px 0;font-size:11.5px;color:var(--muted);text-align:center}
+.story-text{position:absolute;left:0;right:0;bottom:96px;margin:0;padding:0 22px;color:#fff;font-size:19px;font-weight:650;line-height:1.3;text-align:center;text-shadow:0 1px 8px rgba(0,0,0,.55)}
+.story-art img{width:100%;height:100%;object-fit:cover}
+.story-preview{aspect-ratio:9/16;max-height:60vh}
+a.stat{color:inherit}
+a.stat:hover span{text-decoration:underline}
+.page-head a.icon-btn{margin-left:-6px}
 </style>
 </head>
 <body>
@@ -484,11 +505,34 @@ function pByIdAnywhere(id){ return pById(id); }
 function profileById(id){ for (var i = 0; i < state.profiles.length; i++) if (state.profiles[i].id === id) return state.profiles[i]; return null; }
 function profileByHandle(h){ for (var i = 0; i < state.profiles.length; i++) if (state.profiles[i].handle === h) return state.profiles[i]; return null; }
 function likedByMe(p){ return !!(me && p.likes && p.likes.some(function(l){ return l.user_id === me.id; })); }
-function isFollowing(id){ if (!me) return false; return state.follows.some(function(f){ return f.follower === me.id && f.following === id; }); }
+function isFollowing(id){ if (!me) return false; return state.follows.some(function(f){ return f.follower === me.id && f.following === id && (f.status || 'accepted') === 'accepted'; }); }
+function isPending(id){ if (!me) return false; return state.follows.some(function(f){ return f.follower === me.id && f.following === id && f.status === 'pending'; }); }
 function followCounts(id){
   var followers = 0, following = 0;
-  state.follows.forEach(function(f){ if (f.following === id) followers++; if (f.follower === id) following++; });
+  state.follows.forEach(function(f){
+    if ((f.status || 'accepted') !== 'accepted') return;
+    if (f.following === id) followers++;
+    if (f.follower === id) following++;
+  });
   return { followers: followers, following: following };
+}
+function activeNote(profile){
+  if (!profile || !profile.note || !profile.note_at) return '';
+  if (Date.now() - new Date(profile.note_at).getTime() > 24 * 3600 * 1000) return '';
+  return profile.note;
+}
+function pairKey(x, y){ return x < y ? x + '|' + y : y + '|' + x; }
+function isDisappearing(otherId){
+  if (!me || !otherId) return false;
+  var k = pairKey(me.id, otherId);
+  return (state.chats || []).some(function(c){ return pairKey(c.a, c.b) === k && c.disappearing; });
+}
+function upsertChat(a, b, val){
+  state.chats = state.chats || [];
+  var k = pairKey(a, b);
+  var row = null;
+  for (var i = 0; i < state.chats.length; i++) if (pairKey(state.chats[i].a, state.chats[i].b) === k) row = state.chats[i];
+  if (row) row.disappearing = val; else state.chats.push({ a: a, b: b, disappearing: val });
 }
 function sortedComments(p){
   return (p.comments || []).slice().sort(function(a, b){ return new Date(a.created_at) - new Date(b.created_at); });
@@ -588,27 +632,42 @@ function viewAuth(){
 }
 
 /* ---------- home ---------- */
-function storyList(){
-  var seen = {}, out = [];
-  state.posts.forEach(function(p){
-    if (p.video_url) return;
-    var h = p.author ? p.author.handle : null;
-    if (h && !seen[h]){ seen[h] = true; out.push({ handle: h, author: p.author, post: p }); }
+function activeStories(){
+  var now = Date.now();
+  return (state.stories || []).filter(function(s){ return new Date(s.expires_at).getTime() > now; })
+    .sort(function(a, b){ return new Date(a.created_at) - new Date(b.created_at); });
+}
+function storyGroups(){
+  var all = activeStories();
+  var groups = [], byAuthor = {};
+  all.forEach(function(s, idx){
+    var a = s.author;
+    if (!byAuthor[a]){ byAuthor[a] = { author: a, first: idx }; groups.push(byAuthor[a]); }
   });
-  return out.slice(0, 8);
+  groups = groups.map(function(g){ return { author: g.author, first: g.first, profile: profileById(g.author) }; })
+    .filter(function(g){ return !!g.profile; });
+  groups.sort(function(x, y){ return y.first - x.first; });
+  return groups;
 }
 function storiesHtml(){
   var out = '';
   if (me){
-    out += '<a class="story add" href="#/create" aria-label="Add to your story">' +
+    var myNote = activeNote(me);
+    out += '<a class="story add" href="#/new-story" aria-label="Add to your story">' +
+      (myNote ? '<span class="note-bubble">' + esc(myNote) + '</span>' : '') +
       '<span class="ring"><span class="face" style="background:' + avColor(me.handle) + '">' + (me.avatar_url ? '<img src="' + esc(me.avatar_url) + '" alt="" loading="lazy">' : esc(initials(me.name))) + '</span>' +
       '<span class="plus" aria-hidden="true">+</span></span>' +
       '<span class="label">Your story</span></a>';
   }
-  storyList().forEach(function(s, i){
-    out += '<button class="story" type="button" data-act="open-story" data-idx="' + i + '" aria-label="Story from ' + esc(s.handle) + '">' +
-      '<span class="ring"><span class="face" style="background:' + avColor(s.handle) + '">' + (s.author.avatar_url ? '<img src="' + esc(s.author.avatar_url) + '" alt="" loading="lazy">' : esc(initials(s.author.name || s.handle))) + '</span></span>' +
-      '<span class="label">' + esc(s.handle) + '</span></button>';
+  storyGroups().forEach(function(g){
+    var p = g.profile;
+    if (me && p.id === me.id) return;
+    var nm = p.name || p.handle;
+    var note = activeNote(p);
+    out += '<button class="story" type="button" data-act="open-story" data-author="' + esc(p.handle) + '" aria-label="Story from ' + esc(p.handle) + '">' +
+      (note ? '<span class="note-bubble">' + esc(note) + '</span>' : '') +
+      '<span class="ring"><span class="face" style="background:' + avColor(p.handle) + '">' + (p.avatar_url ? '<img src="' + esc(p.avatar_url) + '" alt="" loading="lazy">' : esc(initials(nm))) + '</span></span>' +
+      '<span class="label">' + esc(p.handle) + '</span></button>';
   });
   return out;
 }
@@ -679,6 +738,57 @@ function viewExplore(){
     '<div id="explore-results">' + exploreResults() + '</div>';
 }
 
+/* ---------- story composer ---------- */
+function storyDraft(){
+  if (!ui.storyDraft) ui.storyDraft = { file: null, url: null, text: '' };
+  return ui.storyDraft;
+}
+function viewNewStory(){
+  var d = storyDraft();
+  var preview = d.url ? '<img src="' + d.url + '" alt="Your story preview">' : artSvg('story-' + (me ? me.handle : 'swet'));
+  return '<div class="create">' +
+    '<h1 class="page-title">New story</h1>' +
+    '<div class="preview story-preview" id="preview">' + preview + '</div>' +
+    '<div class="create-tools">' +
+      '<label class="btn ghost file-label">' + (d.file ? 'Change photo' : 'Choose photo') + '<input type="file" accept="image/*" id="story-input" aria-label="Choose a story photo"></label>' +
+      (d.file ? '<button class="btn ghost" type="button" data-act="story-remove-photo">Remove</button>' : '') +
+    '</div>' +
+    '<div class="field"><label for="story-text">Text (optional)</label><input id="story-text" type="text" maxlength="120" value="' + esc(d.text) + '" placeholder="Add a caption…"></div>' +
+    '<button class="btn full" type="button" data-act="publish-story"' + (ui.publishing ? ' disabled' : '') + '>' + (ui.publishing ? 'Sharing…' : 'Share to story') + '</button>' +
+    '<p class="hint">Stories disappear after 24 hours. People you follow see them at the top of the feed.</p>' +
+  '</div>';
+}
+async function publishStory(){
+  if (ui.publishing || !me) return;
+  ui.publishing = true;
+  render();
+  var d = storyDraft();
+  try {
+    var mediaUrl = '';
+    if (d.file){
+      var ext = (d.file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+      var uid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
+      var path = me.id + '/story-' + uid + '.' + ext;
+      var up = await sb.storage.from('swet-media').upload(path, d.file, { contentType: d.file.type || 'image/jpeg' });
+      if (up.error){ ui.publishing = false; toast('Story upload failed: ' + up.error.message); render(); return; }
+      mediaUrl = sb.storage.from('swet-media').getPublicUrl(path).data.publicUrl;
+    }
+    var ins = await sb.from('swet_stories').insert({ author: me.id, media_url: mediaUrl, text: (d.text || '').trim() });
+    if (ins.error){ ui.publishing = false; toast('Could not share story: ' + ins.error.message); render(); return; }
+    ui.publishing = false;
+    if (d.url) URL.revokeObjectURL(d.url);
+    ui.storyDraft = { file: null, url: null, text: '' };
+    toast('Story shared');
+    await loadAll();
+    if (window.location.hash === '#/home' || window.location.hash === '') render(); else window.location.hash = '#/home';
+  } catch (e) {
+    console.error('story failed', e);
+    ui.publishing = false;
+    toast('Could not share story');
+    render();
+  }
+}
+
 /* ---------- create ---------- */
 function newDraft(){ return { file: null, url: null, kind: '', caption: '', location: '' }; }
 function viewCreate(){
@@ -744,15 +854,19 @@ function viewActivity(){
 }
 
 /* ---------- messages ---------- */
+function activeMessages(){
+  var now = Date.now();
+  return (state.messages || []).filter(function(m){ return !(m.expires_at && new Date(m.expires_at).getTime() <= now); });
+}
 function messagesWith(profileId){
   if (!me) return [];
-  return state.messages.filter(function(m){
+  return activeMessages().filter(function(m){
     return (m.sender === me.id && m.recipient === profileId) || (m.sender === profileId && m.recipient === me.id);
   });
 }
 function conversations(){
   var map = {};
-  state.messages.forEach(function(m){
+  activeMessages().forEach(function(m){
     var otherId = m.sender === me.id ? m.recipient : m.sender;
     var cur = map[otherId];
     if (!cur || new Date(m.created_at) >= new Date(cur.created_at)) map[otherId] = m;
@@ -786,7 +900,7 @@ function chatMessagesHtml(profileId){
     var mine = m.sender === me.id;
     return '<div class="msg ' + (mine ? 'mine' : 'theirs') + '">' +
       '<div class="bubble">' + esc(m.body) + '</div>' +
-      '<time class="msg-time" datetime="' + new Date(m.created_at).toISOString() + '">' + rel(m.created_at) + '</time>' +
+      '<time class="msg-time" datetime="' + new Date(m.created_at).toISOString() + '">' + rel(m.created_at) + (m.expires_at ? ' · vanishes' : '') + '</time>' +
     '</div>';
   }).join('');
 }
@@ -798,7 +912,9 @@ function viewChat(handle){
       '<a class="icon-btn" href="#/messages" aria-label="Back to messages">' + icon('back') + '</a>' +
       '<a class="chat-who" href="#/profile/' + esc(prof.handle) + '">' + avatar(prof.handle, prof.name || prof.handle, 34, prof.avatar_url) +
         '<span><b>' + esc(prof.name || prof.handle) + '</b><span class="handle">@' + esc(prof.handle) + '</span></span></a>' +
+      '<button class="chat-disappear' + (isDisappearing(prof.id) ? ' on' : '') + '" type="button" data-act="toggle-disappear" data-handle="' + esc(prof.handle) + '" aria-pressed="' + isDisappearing(prof.id) + '">' + (isDisappearing(prof.id) ? 'Vanish: on' : 'Vanish: off') + '</button>' +
     '</div>' +
+    (isDisappearing(prof.id) ? '<p class="disappear-note">Disappearing messages are on — new messages vanish 24 hours after sending.</p>' : '') +
     '<div class="chat-messages" id="chat-messages">' + chatMessagesHtml(prof.id) + '</div>' +
     '<form class="chat-form" id="chat-form" data-handle="' + esc(prof.handle) + '">' +
       '<input name="body" type="text" placeholder="Message…" aria-label="Write a message" autocomplete="off" maxlength="1000">' +
@@ -850,6 +966,31 @@ function setupReels(){
   }
 }
 
+/* ---------- followers / following lists ---------- */
+function viewFollowList(handle, kind){
+  var prof = profileByHandle(handle);
+  var title = kind === 'following' ? 'Following' : 'Followers';
+  var head = '<div class="page-head"><a class="icon-btn" href="#/profile/' + esc(handle) + '" aria-label="Back to profile">' + icon('back') + '</a><h1 class="page-title" style="flex:1;margin-left:4px">' + title + '</h1></div>';
+  if (!prof) return head + '<div class="empty"><b>No account named @' + esc(handle) + '</b></div>';
+  var isMe = !!(me && prof.id === me.id);
+  if (!isMe && prof.is_private && !isFollowing(prof.id)){
+    return head + '<div class="empty"><b>This account is private</b>Follow this account to see who they follow.</div>';
+  }
+  var ids = [];
+  state.follows.forEach(function(f){
+    if ((f.status || 'accepted') !== 'accepted') return;
+    if (kind === 'following'){ if (f.follower === prof.id) ids.push(f.following); }
+    else { if (f.following === prof.id) ids.push(f.follower); }
+  });
+  var rows = ids.map(profileById).filter(Boolean);
+  if (!rows.length) return head + '<div class="empty"><b>' + (kind === 'following' ? 'Not following anyone yet' : 'No followers yet') + '</b></div>';
+  return head + '<ul class="conv-list">' + rows.map(function(u){
+    return '<li><a class="conv" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 44, u.avatar_url) +
+      '<span class="conv-body"><span class="conv-top"><b>' + esc(u.name || u.handle) + '</b></span>' +
+      '<span class="conv-prev">@' + esc(u.handle) + '</span></span></a></li>';
+  }).join('') + '</ul>';
+}
+
 /* ---------- profile ---------- */
 function viewProfile(handle){
   var prof = profileByHandle(handle);
@@ -872,8 +1013,8 @@ function viewProfile(handle){
       bigAvatar +
       '<div class="stats">' +
         '<div class="stat"><b>' + fmt(mine.length) + '</b><span>posts</span></div>' +
-        '<div class="stat"><b>' + fmtShort(counts.followers) + '</b><span>followers</span></div>' +
-        '<div class="stat"><b>' + fmtShort(counts.following) + '</b><span>following</span></div>' +
+        '<a class="stat" href="#/follows/' + encodeURIComponent(prof.handle) + '/followers"><b>' + fmtShort(counts.followers) + '</b><span>followers</span></a>' +
+        '<a class="stat" href="#/follows/' + encodeURIComponent(prof.handle) + '/following"><b>' + fmtShort(counts.following) + '</b><span>following</span></a>' +
       '</div>' +
     '</div>';
 
@@ -881,24 +1022,41 @@ function viewProfile(handle){
     html += '<div class="edit-form">' +
       '<div class="field"><label for="edit-name">Name</label><input id="edit-name" type="text" value="' + esc(me.name || '') + '" maxlength="50"></div>' +
       '<div class="field"><label for="edit-bio">Bio</label><textarea id="edit-bio" maxlength="160">' + esc(me.bio || '') + '</textarea></div>' +
+      '<div class="field"><label for="edit-note">Note (shown beside your photo for 24 hours)</label><input id="edit-note" type="text" maxlength="60" value="' + esc(activeNote(me) || '') + '" placeholder="What is on your mind?"></div>' +
+      '<label class="switch-row"><input type="checkbox" id="edit-private"' + (me.is_private ? ' checked' : '') + '><span>Private account — only followers see your posts</span></label>' +
       '<div class="profile-actions"><button class="btn" type="button" data-act="save-profile">Save</button>' +
       '<button class="btn ghost" type="button" data-act="edit-profile">Cancel</button></div></div>';
   } else {
-    html += '<div class="profile-bio"><span class="name">' + esc(prof.name || prof.handle) + '</span><span class="muted">@' + esc(prof.handle) + '</span> ' +
-      (prof.bio ? esc(prof.bio) : '<span class="muted">No bio yet.</span>') + '</div>';
+    var profNote = activeNote(prof);
+    html += '<div class="profile-bio"><span class="name">' + esc(prof.name || prof.handle) + '</span><span class="muted">@' + esc(prof.handle) + '</span>' +
+      (prof.is_private ? ' <span class="priv-badge">Private</span>' : '') + ' ' +
+      (prof.bio ? esc(prof.bio) : '<span class="muted">No bio yet.</span>') +
+      (profNote ? '<span class="note-inline">' + esc(profNote) + '</span>' : '') + '</div>';
     if (isMe){
       html += '<div class="profile-actions">' +
         '<button class="btn ghost" type="button" data-act="edit-profile">Edit profile</button>' +
         '<button class="btn ghost" type="button" data-act="share-profile" data-handle="' + esc(prof.handle) + '">Share profile</button>' +
       '</div>';
     } else {
-      var f = isFollowing(prof.id);
-      html += '<div class="profile-actions"><button class="btn' + (f ? ' ghost' : '') + '" type="button" data-act="follow" data-handle="' + esc(prof.handle) + '" aria-pressed="' + f + '">' + (f ? 'Following' : 'Follow') + '</button>' +
+      var f = isFollowing(prof.id), pend = isPending(prof.id);
+      html += '<div class="profile-actions"><button class="btn' + ((f || pend) ? ' ghost' : '') + '" type="button" data-act="follow" data-handle="' + esc(prof.handle) + '" aria-pressed="' + (f || pend) + '">' + (f ? 'Following' : (pend ? 'Requested' : 'Follow')) + '</button>' +
         '<a class="btn ghost" href="#/messages/' + esc(prof.handle) + '">Message</a></div>';
     }
   }
 
   if (isMe){
+    var reqs = state.follows.filter(function(f){ return f.following === me.id && f.status === 'pending'; });
+    if (reqs.length){
+      html += '<div class="requests"><div class="sec-label">Follow requests</div>' + reqs.map(function(f){
+        var rp = profileById(f.follower);
+        if (!rp) return '';
+        return '<div class="req-row">' + avatar(rp.handle, rp.name || rp.handle, 40, rp.avatar_url) +
+          '<a class="req-who" href="#/profile/' + esc(rp.handle) + '"><b>' + esc(rp.name || rp.handle) + '</b><span class="muted">@' + esc(rp.handle) + '</span></a>' +
+          '<button class="btn" type="button" data-act="accept-follow" data-handle="' + esc(rp.handle) + '">Accept</button>' +
+          '<button class="btn ghost" type="button" data-act="decline-follow" data-handle="' + esc(rp.handle) + '">Decline</button>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
     html += '<div class="tabs" role="tablist">' +
       '<button type="button" role="tab" aria-selected="' + (ui.profileTab === 'posts') + '" data-act="profile-tab" data-tab="posts">' + icon('grid') + 'Posts</button>' +
       '<button type="button" role="tab" aria-selected="' + (ui.profileTab === 'saved') + '" data-act="profile-tab" data-tab="saved">' + icon('bookmark') + 'Saved</button>' +
@@ -907,7 +1065,10 @@ function viewProfile(handle){
     html += '<div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="true">' + icon('grid') + 'Posts</button></div>';
   }
 
-  if (shown.length){
+  var locked = !isMe && prof.is_private && !isFollowing(prof.id);
+  if (locked){
+    html += '<div class="empty"><b>This account is private</b>' + (isPending(prof.id) ? 'Your follow request is waiting for them to accept.' : 'Follow this account to see their posts.') + '</div>';
+  } else if (shown.length){
     html += '<div class="grid" style="margin:0 -14px;width:auto">' + shown.map(tileHtml).join('') + '</div>';
   } else {
     html += '<div class="empty"><b>' + (isMe && ui.profileTab === 'saved' ? 'Nothing saved yet' : 'No posts yet') + '</b>' +
@@ -1070,19 +1231,40 @@ async function publish(){
 async function toggleFollow(handle){
   var prof = profileByHandle(handle);
   if (!prof || !me) return;
-  if (isFollowing(prof.id)){
+  var mine = null;
+  for (var i = 0; i < state.follows.length; i++) if (state.follows[i].follower === me.id && state.follows[i].following === prof.id) mine = state.follows[i];
+  if (mine){
+    var wasPending = mine.status === 'pending';
     state.follows = state.follows.filter(function(f){ return !(f.follower === me.id && f.following === prof.id); });
     render();
     var del = await sb.from('swet_follows').delete().eq('follower', me.id).eq('following', prof.id);
-    if (del.error) toast('Could not unfollow');
-    else toast('Unfollowed @' + handle);
-  } else {
-    state.follows.push({ follower: me.id, following: prof.id, created_at: new Date().toISOString() });
-    render();
-    var ins = await sb.from('swet_follows').insert({ follower: me.id, following: prof.id });
-    if (ins.error) toast('Could not follow');
-    else toast('Following @' + handle);
+    if (del.error) toast('Could not update follow');
+    else toast(wasPending ? 'Request cancelled' : 'Unfollowed @' + handle);
+    return;
   }
+  var status = prof.is_private ? 'pending' : 'accepted';
+  state.follows.push({ follower: me.id, following: prof.id, created_at: new Date().toISOString(), status: status });
+  render();
+  var ins = await sb.from('swet_follows').insert({ follower: me.id, following: prof.id, status: status });
+  if (ins.error) toast('Could not follow');
+  else toast(status === 'pending' ? 'Follow request sent' : 'Following @' + handle);
+}
+
+async function respondFollow(handle, accept){
+  var prof = profileByHandle(handle);
+  if (!prof || !me) return;
+  if (accept){
+    var upd = await sb.from('swet_follows').update({ status: 'accepted' }).eq('follower', prof.id).eq('following', me.id);
+    if (upd.error){ toast('Could not accept request'); return; }
+    for (var i = 0; i < state.follows.length; i++) if (state.follows[i].follower === prof.id && state.follows[i].following === me.id) state.follows[i].status = 'accepted';
+    toast('Accepted @' + handle);
+  } else {
+    var del = await sb.from('swet_follows').delete().eq('follower', prof.id).eq('following', me.id);
+    if (del.error){ toast('Could not decline request'); return; }
+    state.follows = state.follows.filter(function(f){ return !(f.follower === prof.id && f.following === me.id); });
+    toast('Declined @' + handle);
+  }
+  render();
 }
 
 async function uploadAvatar(file){
@@ -1106,11 +1288,18 @@ async function uploadAvatar(file){
 async function saveProfile(){
   var nameEl = document.getElementById('edit-name');
   var bioEl = document.getElementById('edit-bio');
+  var noteEl = document.getElementById('edit-note');
+  var privEl = document.getElementById('edit-private');
   var name = nameEl ? nameEl.value.trim() : (me.name || '');
   var bio = bioEl ? bioEl.value.trim() : (me.bio || '');
+  var patch = { name: name, bio: bio, is_private: !!(privEl && privEl.checked) };
+  if (noteEl){
+    var nv = noteEl.value.trim();
+    if (nv !== (activeNote(me) || '')){ patch.note = nv; patch.note_at = nv ? new Date().toISOString() : null; }
+  }
   ui.editing = false;
   render();
-  var upd = await sb.from('swet_profiles').update({ name: name, bio: bio }).eq('id', me.id).select('id, handle, name, bio').maybeSingle();
+  var upd = await sb.from('swet_profiles').update(patch).eq('id', me.id).select('id, handle, name, bio, avatar_url, is_private, note, note_at').maybeSingle();
   if (upd.error){ toast('Could not save profile'); return; }
   if (upd.data) me = upd.data;
   for (var i = 0; i < state.profiles.length; i++) if (state.profiles[i].id === me.id) state.profiles[i] = me;
@@ -1149,7 +1338,7 @@ async function doSignUp(name, handle, email, password){
 async function doSignOut(){
   await sb.auth.signOut();
   session = null; me = null; state = emptyState();
-  ui.modalPost = null; ui.story = null; ui.editing = false; ui.profileTab = 'posts'; ui.q = ''; ui.tag = 'all';
+  ui.modalPost = null; ui.story = null; ui.editing = false; ui.profileTab = 'posts'; ui.q = ''; ui.tag = 'all'; ui.storyDraft = null;
   buildTabs();
   render();
 }
@@ -1183,29 +1372,41 @@ function openPost(id){
   var closeBtn = ov.querySelector('[data-act="close-overlay"]');
   if (closeBtn) closeBtn.focus();
 }
-function openStory(i){
-  var list = storyList();
+function openStoryByAuthor(handle){
+  var prof = profileByHandle(handle);
+  if (!prof) return;
+  var list = activeStories();
+  var idx = -1;
+  for (var i = 0; i < list.length; i++){ if (list[i].author === prof.id){ idx = i; break; } }
+  if (idx < 0) return;
+  if (ui.modalPost) closeOverlay();
+  ui.story = idx;
+  renderStory();
+}
+function openStoryAt(i){
+  var list = activeStories();
   if (!list[i]) return;
   if (ui.modalPost) closeOverlay();
   ui.story = i;
   renderStory();
 }
 function renderStory(){
-  var list = storyList();
+  var list = activeStories();
   var s = list[ui.story];
   if (!s){ closeOverlay(); return; }
-  var p = s.post;
+  var prof = profileById(s.author) || { handle: 'unknown', name: 'Someone', avatar_url: '' };
   var bars = list.map(function(_, k){
     return '<i class="' + (k < ui.story ? 'done' : (k === ui.story ? 'on' : '')) + '"></i>';
   }).join('');
+  var media = s.media_url ? '<img src="' + esc(s.media_url) + '" alt="">' : artSvg(s.id);
   var ov = document.getElementById('overlay');
   ov.className = 'overlay';
   ov.hidden = false;
-  ov.innerHTML = '<div class="story-view"><div class="story-frame" role="dialog" aria-modal="true" aria-label="Story from ' + esc(s.handle) + '">' +
-    '<div class="story-art">' + mediaHtml(p) + '</div>' +
+  ov.innerHTML = '<div class="story-view"><div class="story-frame" role="dialog" aria-modal="true" aria-label="Story from ' + esc(prof.handle) + '">' +
+    '<div class="story-art">' + media + (s.text ? '<p class="story-text">' + esc(s.text) + '</p>' : '') + '</div>' +
     '<div class="story-progress">' + bars + '</div>' +
-    '<div class="story-head">' + avatar(s.handle, s.author.name || s.handle, 32, s.author.avatar_url) +
-      '<span class="name">' + esc(s.handle) + '</span><span class="time">' + rel(p.created_at) + '</span>' +
+    '<div class="story-head">' + avatar(prof.handle, prof.name || prof.handle, 32, prof.avatar_url) +
+      '<span class="name">' + esc(prof.handle) + '</span><span class="time">' + rel(s.created_at) + '</span>' +
       '<button class="story-close" type="button" data-act="close-story" aria-label="Close story">' + icon('close') + '</button></div>' +
     '<div class="story-nav">' +
       '<button class="prev" type="button" data-act="story-prev" aria-label="Previous story"></button>' +
@@ -1218,12 +1419,12 @@ function renderStory(){
 }
 function nextStory(){
   if (ui.story == null) return;
-  if (ui.story + 1 < storyList().length) openStory(ui.story + 1);
+  if (ui.story + 1 < activeStories().length) openStoryAt(ui.story + 1);
   else { closeOverlay(); render(); }
 }
 function prevStory(){
   if (ui.story == null) return;
-  if (ui.story > 0) openStory(ui.story - 1);
+  if (ui.story > 0) openStoryAt(ui.story - 1);
   else { clearTimeout(ui.storyTimer); ui.storyTimer = setTimeout(nextStory, 5000); }
 }
 
@@ -1233,13 +1434,17 @@ function prevStory(){
 async function loadAll(){
   var results = await Promise.all([
     sb.from('swet_posts').select(POST_SELECT).order('created_at', { ascending: false }).limit(200),
-    sb.from('swet_profiles').select('id, handle, name, bio, avatar_url, created_at').limit(500),
-    sb.from('swet_follows').select('follower, following, created_at').limit(2000),
+    sb.from('swet_profiles').select('id, handle, name, bio, avatar_url, is_private, note, note_at, created_at').limit(500),
+    sb.from('swet_follows').select('follower, following, created_at, status').limit(2000),
     sb.from('swet_saved').select('post_id').eq('user_id', me.id).limit(1000),
-    sb.from('swet_messages').select('id, sender, recipient, body, created_at').or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000)
+    sb.from('swet_messages').select('id, sender, recipient, body, created_at, expires_at').or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000),
+    sb.from('swet_stories').select('id, author, media_url, text, created_at, expires_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(200),
+    sb.from('swet_chats').select('a, b, disappearing').or('a.eq.' + me.id + ',b.eq.' + me.id).limit(200)
   ]);
-  var posts = results[0].data || [], profiles = results[1].data || [], follows = results[2].data || [], saved = results[3].data || [], msgs = results[4].data || [];
+  var posts = results[0].data || [], profiles = results[1].data || [], follows = results[2].data || [], saved = results[3].data || [], msgs = results[4].data || [], stories = results[5].data || [], chats = results[6].data || [];
   state.messages = msgs;
+  state.stories = stories;
+  state.chats = chats;
   state.posts = posts;
   state.profiles = profiles;
   if (me){ for (var pi = 0; pi < profiles.length; pi++) if (profiles[pi].id === me.id) me = profiles[pi]; }
@@ -1248,7 +1453,7 @@ async function loadAll(){
   if (results[0].error) toast('Could not load posts');
 }
 async function ensureProfile(user){
-  var r = await sb.from('swet_profiles').select('id, handle, name, bio, avatar_url').eq('id', user.id).maybeSingle();
+  var r = await sb.from('swet_profiles').select('id, handle, name, bio, avatar_url, is_private, note, note_at').eq('id', user.id).maybeSingle();
   if (r.data) return r.data;
   var meta = user.user_metadata || {};
   var base = String(meta.handle || meta.name || 'user').toLowerCase().replace(/[^a-z0-9._]/g, '').slice(0, 26);
@@ -1273,7 +1478,7 @@ async function refreshMessages(){
   if (!session || !me || document.hidden) return;
   var r = route();
   if (r.name !== 'messages') return;
-  var res = await sb.from('swet_messages').select('id, sender, recipient, body, created_at')
+  var res = await sb.from('swet_messages').select('id, sender, recipient, body, created_at, expires_at')
     .or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000);
   if (res.error || !res.data) return;
   var fresh = res.data;
@@ -1297,7 +1502,7 @@ function route(){
   var parts = h.split('/').filter(Boolean);
   return { name: parts[0] || 'home', arg: decodeURIComponent(parts.slice(1).join('/')) };
 }
-var ROUTES = { home: 1, explore: 1, create: 1, activity: 1, profile: 1, messages: 1, reels: 1 };
+var ROUTES = { home: 1, explore: 1, create: 1, activity: 1, profile: 1, messages: 1, reels: 1, 'new-story': 1, follows: 1 };
 
 function buildTabs(){
   var tabbar = document.getElementById('tabbar');
@@ -1348,6 +1553,8 @@ function render(opts){
   else if (r.name === 'profile') html = viewProfile(r.arg || me.handle);
   else if (r.name === 'messages') html = r.arg ? viewChat(r.arg) : viewMessages();
   else if (r.name === 'reels') html = viewReels();
+  else if (r.name === 'new-story') html = viewNewStory();
+  else if (r.name === 'follows'){ var fp = (r.arg || '').split('/'); html = viewFollowList(decodeURIComponent(fp[0] || ''), fp[1] === 'following' ? 'following' : 'followers'); }
 
   var sameRoute = ui.lastRoute === r.name + '/' + r.arg;
   var y = window.scrollY;
@@ -1408,7 +1615,28 @@ document.addEventListener('click', function(e){
     if (act === 'close-overlay' || act === 'close-story') { closeOverlay(); return; }
     if (act === 'story-next') { nextStory(); return; }
     if (act === 'story-prev') { prevStory(); return; }
-    if (act === 'open-story') { openStory(parseInt(el.getAttribute('data-idx'), 10)); return; }
+    if (act === 'open-story') { openStoryByAuthor(el.getAttribute('data-author')); return; }
+    if (act === 'accept-follow'){ respondFollow(el.getAttribute('data-handle'), true); return; }
+    if (act === 'decline-follow'){ respondFollow(el.getAttribute('data-handle'), false); return; }
+    if (act === 'toggle-disappear'){
+      var dp = profileByHandle(el.getAttribute('data-handle'));
+      if (!dp || !me) return;
+      var pa = me.id < dp.id ? me.id : dp.id;
+      var pb = me.id < dp.id ? dp.id : me.id;
+      var nv = !isDisappearing(dp.id);
+      upsertChat(pa, pb, nv);
+      render();
+      toast(nv ? 'Disappearing messages on — new messages vanish after 24 hours' : 'Disappearing messages off');
+      sb.from('swet_chats').upsert({ a: pa, b: pb, disappearing: nv }, { onConflict: 'a,b' }).then(function(r){ if (r.error) toast('Could not change the setting'); });
+      return;
+    }
+    if (act === 'story-remove-photo'){
+      if (ui.storyDraft && ui.storyDraft.url) URL.revokeObjectURL(ui.storyDraft.url);
+      ui.storyDraft.file = null; ui.storyDraft.url = null;
+      render();
+      return;
+    }
+    if (act === 'publish-story'){ publishStory(); return; }
     if (act === 'tag'){
       ui.tag = el.getAttribute('data-tag');
       var chips = document.getElementById('chips');
@@ -1478,8 +1706,10 @@ document.addEventListener('submit', function(e){
     var prof = profileByHandle(form.getAttribute('data-handle'));
     if (!prof) return;
     bodyEl.value = '';
-    sb.from('swet_messages').insert({ sender: me.id, recipient: prof.id, body: text })
-      .select('id, sender, recipient, body, created_at').single()
+    var msgPayload = { sender: me.id, recipient: prof.id, body: text };
+    if (isDisappearing(prof.id)) msgPayload.expires_at = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    sb.from('swet_messages').insert(msgPayload)
+      .select('id, sender, recipient, body, created_at, expires_at').single()
       .then(function(r){
         if (r.error){ toast('Could not send: ' + r.error.message); return; }
         state.messages.push(r.data);
@@ -1531,6 +1761,7 @@ document.addEventListener('input', function(e){
     return;
   }
   if (t.id === 'caption'){ ui.draft.caption = t.value; return; }
+  if (t.id === 'story-text'){ storyDraft().text = t.value; return; }
   if (t.id === 'location'){ ui.draft.location = t.value; return; }
   if (t.name === 'text'){
     var form = t.closest('form');
@@ -1541,6 +1772,16 @@ document.addEventListener('input', function(e){
 
 document.addEventListener('change', function(e){
   var t = e.target;
+  if (t && t.id === 'story-input' && t.files && t.files[0]){
+    var sf = t.files[0];
+    if (!/^image\//.test(sf.type)){ toast('Pick an image for your story'); return; }
+    if (sf.size > 5 * 1024 * 1024){ toast('Pick an image under 5 MB'); return; }
+    var sd = storyDraft();
+    if (sd.url) URL.revokeObjectURL(sd.url);
+    sd.file = sf; sd.url = URL.createObjectURL(sf);
+    render();
+    return;
+  }
   if (t && t.id === 'avatar-input' && t.files && t.files[0]){
     var af = t.files[0];
     if (!/^image\//.test(af.type)){ toast('Pick an image'); return; }
