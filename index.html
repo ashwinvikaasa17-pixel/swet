@@ -331,6 +331,8 @@ img,svg{display:block;max-width:100%}
 a.stat{color:inherit}
 a.stat:hover span{text-decoration:underline}
 .page-head a.icon-btn{margin-left:-6px}
+.face-plus{background:var(--chip);color:var(--muted)}
+.face-plus svg{width:22px;height:22px}
 </style>
 </head>
 <body>
@@ -653,11 +655,23 @@ function storiesHtml(){
   var out = '';
   if (me){
     var myNote = activeNote(me);
-    out += '<a class="story add" href="#/new-story" aria-label="Add to your story">' +
-      (myNote ? '<span class="note-bubble">' + esc(myNote) + '</span>' : '') +
-      '<span class="ring"><span class="face" style="background:' + avColor(me.handle) + '">' + (me.avatar_url ? '<img src="' + esc(me.avatar_url) + '" alt="" loading="lazy">' : esc(initials(me.name))) + '</span>' +
-      '<span class="plus" aria-hidden="true">+</span></span>' +
-      '<span class="label">Your story</span></a>';
+    var myStories = activeStories().filter(function(s){ return s.author === me.id; });
+    var myFace = '<span class="face" style="background:' + avColor(me.handle) + '">' + (me.avatar_url ? '<img src="' + esc(me.avatar_url) + '" alt="" loading="lazy">' : esc(initials(me.name))) + '</span>';
+    if (myStories.length){
+      out += '<button class="story" type="button" data-act="open-story" data-author="' + esc(me.handle) + '" aria-label="Your story">' +
+        (myNote ? '<span class="note-bubble">' + esc(myNote) + '</span>' : '') +
+        '<span class="ring">' + myFace + '</span>' +
+        '<span class="label">Your story</span></button>';
+      out += '<a class="story add" href="#/new-story" aria-label="Add to your story">' +
+        '<span class="ring"><span class="face face-plus">' + icon('plus') + '</span></span>' +
+        '<span class="label">Add story</span></a>';
+    } else {
+      out += '<a class="story add" href="#/new-story" aria-label="Add to your story">' +
+        (myNote ? '<span class="note-bubble">' + esc(myNote) + '</span>' : '') +
+        '<span class="ring">' + myFace +
+        '<span class="plus" aria-hidden="true">+</span></span>' +
+        '<span class="label">Your story</span></a>';
+    }
   }
   storyGroups().forEach(function(g){
     var p = g.profile;
