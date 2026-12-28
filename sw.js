@@ -1,5 +1,5 @@
 /* Swet service worker: keeps the app shell loadable and installable. */
-var CACHE = 'swet-shell-v1';
+var CACHE = 'swet-shell-v2';
 var SHELL = ['./', './index.html', './logo.png', './logo-192.png', './manifest.webmanifest'];
 
 self.addEventListener('install', function(e){

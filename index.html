@@ -364,6 +364,20 @@ a.stat:hover span{text-decoration:underline}
 .bubble-text{padding:0 4px;word-break:break-word}
 .bubble.media .bubble-text{padding:0 6px 2px}
 .call-btn.ghost{background:rgba(255,255,255,.18)}
+
+/* ---------- unread messages badge ---------- */
+.top-actions a{position:relative}
+.top-actions .badge{position:absolute;top:0;right:-2px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--liked);color:#fff;font-size:10.5px;font-weight:700;line-height:17px;text-align:center;border:1.5px solid var(--bg)}
+
+/* ---------- what's new card ---------- */
+.sheet.whatsnew{height:auto;max-height:88vh;padding:22px 20px;display:flex;flex-direction:column}
+.sheet.whatsnew h2{margin:0 0 12px;font-size:19px;letter-spacing:-.02em}
+.sheet.whatsnew ul{margin:0 0 18px;padding-left:18px;display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.45;color:var(--text)}
+.sheet.whatsnew li::marker{color:var(--accent)}
+
+/* ---------- incoming call pulse ---------- */
+.call-avatar.ring-pulse{animation:callpulse 1.2s ease-in-out infinite}
+@keyframes callpulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,255,255,.25)}50%{transform:scale(1.05);box-shadow:0 0 0 14px rgba(255,255,255,0)}}
 </style>
 </head>
 <body>
@@ -748,6 +762,14 @@ function chipsHtml(){
   });
   return out;
 }
+function acctRows(list){
+  return list.map(function(u){
+    var foll = isFollowing(u.id), pend = isPending(u.id);
+    return '<a class="acct" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name, 40, u.avatar_url) +
+      '<span class="who"><span class="name">' + esc(u.name || u.handle) + '</span><span class="handle">@' + esc(u.handle) + '</span></span>' +
+      '<span class="muted" style="font-size:12px">' + (foll ? 'Following' : (pend ? 'Requested' : 'View')) + '</span></a>';
+  }).join('');
+}
 function exploreResults(){
   var q = ui.q.trim().toLowerCase();
   var posts = state.posts.slice().sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
@@ -762,23 +784,24 @@ function exploreResults(){
     });
   }
   var html = '';
+  var accounts = (state.profiles || []).filter(function(u){ return !me || u.id !== me.id; });
   if (q){
-    var hits = state.profiles.filter(function(u){
+    accounts = accounts.filter(function(u){
       return u.handle.toLowerCase().indexOf(q) !== -1 || (u.name || '').toLowerCase().indexOf(q) !== -1;
-    }).slice(0, 4);
-    if (hits.length){
-      html += '<div class="sec-label">Accounts</div><div class="acct-list">' + hits.map(function(u){
-        return '<a class="acct" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name, 40, u.avatar_url) +
-          '<span class="who"><span class="name">' + esc(u.name || u.handle) + '</span><span class="handle">@' + esc(u.handle) + '</span></span>' +
-          '<span class="muted" style="font-size:12px">View</span></a>';
-      }).join('') + '</div>';
-    }
+    });
+  }
+  accounts.sort(function(a, b){ return a.handle.localeCompare(b.handle); });
+  if (accounts.length){
+    html += '<div class="sec-label">' + (q ? 'Accounts (' + accounts.length + ')' : 'All accounts (' + accounts.length + ')') + '</div>' +
+      '<div class="acct-list">' + acctRows(accounts) + '</div>';
+  } else if (q){
+    html += '<div class="sec-label">Accounts</div><div class="empty" style="padding:18px 12px"><b>No accounts match</b>Try another name or username.</div>';
   }
   if (posts.length){
     html += '<div class="sec-label">' + (q ? posts.length + ' result' + (posts.length === 1 ? '' : 's') : 'Explore') + '</div>' +
       '<div class="grid">' + posts.map(tileHtml).join('') + '</div>';
-  } else {
-    html += '<div class="empty"><b>Nothing here yet</b>' + (state.posts.length ? 'Try another search or tag.' : 'Posts will appear here as people share them.') + '</div>';
+  } else if (!q){
+    html += '<div class="empty"><b>No posts yet</b>Posts will appear here as people share them.</div>';
   }
   return html;
 }
@@ -1396,6 +1419,13 @@ async function doSignUp(name, handle, email, password){
 }
 async function doSignOut(){
   if (ringChannel){ try { sb.removeChannel(ringChannel); } catch (e) {} ringChannel = null; }
+  if (msgChannel){ try { sb.removeChannel(msgChannel); } catch (e) {} msgChannel = null; }
+  if (incomingChannelRec){ try { sb.removeChannel(incomingChannelRec.ch); } catch (e) {} incomingChannelRec = null; }
+  Object.keys(callChannels).forEach(function(k){ try { sb.removeChannel(callChannels[k].ch); } catch (e) {} });
+  callChannels = {};
+  Object.keys(inviteChannels).forEach(function(k){ try { sb.removeChannel(inviteChannels[k].ch); } catch (e) {} });
+  Object.keys(msgSendChannels).forEach(function(k){ try { sb.removeChannel(msgSendChannels[k].ch); } catch (e) {} });
+  inviteChannels = {}; msgSendChannels = {};
   if (ui.call || ui.incoming) endCall(true);
   await sb.auth.signOut();
   session = null; me = null; state = emptyState();
@@ -1453,13 +1483,65 @@ async function sendAttachmentMessage(kind, fileOrBlob){
   if (isDisappearing(prof.id)) payload.expires_at = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
   var ins = await sb.from('swet_messages').insert(payload).select(MSG_SELECT).single();
   if (ins.error){ toast('Could not send: ' + ins.error.message); return; }
-  state.messages.push(ins.data);
+  mergeMessages([ins.data]);
+  broadcastMessage(ins.data);
   var box = document.getElementById('chat-messages');
   if (box){ box.innerHTML = chatMessagesHtml(prof.id); window.scrollTo(0, document.body.scrollHeight); }
 }
 
+/* ---------- call audio: ringtone & ringback (WebAudio, no files needed) ---------- */
+var audioCtx = null, ringState = { timer: null, vib: null, kind: null };
+function ensureAudio(){
+  try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended'){ audioCtx.resume().catch(function(){}); }
+    return audioCtx;
+  } catch (e) { return null; }
+}
+document.addEventListener('pointerdown', function(){ ensureAudio(); }, { passive: true });
+document.addEventListener('keydown', function(){ ensureAudio(); });
+function ringTone(ctx, freq, startAt, dur){
+  try {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(freq, startAt);
+    g.gain.setValueAtTime(0.0001, startAt);
+    g.gain.exponentialRampToValueAtTime(0.26, startAt + 0.04);
+    g.gain.setValueAtTime(0.26, startAt + Math.max(0.06, dur - 0.06));
+    g.gain.exponentialRampToValueAtTime(0.0001, startAt + dur);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(startAt); o.stop(startAt + dur + 0.05);
+  } catch (e) {}
+}
+function startRing(kind){
+  stopRing();
+  ringState.kind = kind;
+  var pat = kind === 'incoming'
+    ? [[0, 0.35, 880], [0.45, 0.35, 660], [0.9, 0.35, 880], [1.35, 0.35, 660]]
+    : [[0, 0.6, 440], [0.9, 0.6, 440]];
+  var period = kind === 'incoming' ? 2600 : 3800;
+  var fire = function(){
+    var c = ensureAudio(); if (!c) return;
+    var t0 = c.currentTime + 0.03;
+    pat.forEach(function(n){ ringTone(c, n[2], t0 + n[0], n[1]); });
+  };
+  fire();
+  ringState.timer = setInterval(fire, period);
+  if (kind === 'incoming' && navigator.vibrate){
+    var buzz = function(){ try { navigator.vibrate([400, 250, 400]); } catch (e) {} };
+    buzz();
+    ringState.vib = setInterval(buzz, period);
+  }
+}
+function stopRing(){
+  clearInterval(ringState.timer); clearInterval(ringState.vib);
+  ringState.timer = null; ringState.vib = null; ringState.kind = null;
+  if (navigator.vibrate){ try { navigator.vibrate(0); } catch (e) {} }
+}
+
 /* ---------- voice / video calls (WebRTC + Supabase Realtime broadcast signalling) ---------- */
-var ringChannel = null;
+var ringChannel = null, msgChannel = null;
 function ensureCallLayer(){
   var el = document.getElementById('call-layer');
   if (!el){ el = document.createElement('div'); el.id = 'call-layer'; document.body.appendChild(el); }
@@ -1472,11 +1554,27 @@ function subscribeRing(){
   ringChannel.on('broadcast', { event: 'invite' }, function(msg){ if (msg && msg.payload) onIncomingInvite(msg.payload); });
   ringChannel.subscribe();
 }
+var incomingChannelRec = null;
 function onIncomingInvite(payload){
   if (!me || ui.call || ui.incoming) return;
   if (!payload || payload.to !== me.id) return;
   ui.incoming = payload;
+  var cid = payload.callId;
+  if (incomingChannelRec){ try { sb.removeChannel(incomingChannelRec.ch); } catch (e) {} incomingChannelRec = null; }
+  incomingChannelRec = makeCallChannel(cid, function(p){
+    if (ui.call && ui.call.id === cid){ handleCallSignal(p); return; }
+    if (ui.incoming && ui.incoming.callId === cid && (p.type === 'bye' || p.type === 'decline')) cancelIncoming();
+  });
   renderCall();
+  startRing('incoming');
+}
+function cancelIncoming(){
+  if (!ui.incoming) return;
+  ui.incoming = null;
+  stopRing();
+  if (incomingChannelRec){ try { sb.removeChannel(incomingChannelRec.ch); } catch (e) {} incomingChannelRec = null; }
+  renderCall();
+  toast('Missed call');
 }
 function callStatusText(){
   var c = ui.call; if (!c) return '';
@@ -1484,33 +1582,90 @@ function callStatusText(){
   if (c.state === 'connecting') return 'Connecting…';
   if (c.state === 'active') return 'Connected';
   if (c.state === 'disconnected') return 'Reconnecting…';
+  if (c.state === 'failed') return 'Connection lost — try calling again';
   return '';
+}
+var ICE_SERVERS = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+];
+function attachLocalMedia(c){
+  if (!c) return;
+  var lv = document.querySelector('#call-local-video');
+  if (lv && c.localStream && lv.srcObject !== c.localStream){ lv.srcObject = c.localStream; var p = lv.play && lv.play(); if (p && p.catch) p.catch(function(){}); }
+}
+function attachRemoteMedia(c){
+  if (!c || !c.remoteStream) return;
+  var v = document.getElementById('call-remote-video');
+  if (v && v.srcObject !== c.remoteStream){
+    v.srcObject = c.remoteStream; v.muted = true;
+    var vp = v.play && v.play(); if (vp && vp.catch) vp.catch(function(){});
+  }
+  var a = document.getElementById('call-remote-audio');
+  if (a && a.srcObject !== c.remoteStream){
+    a.srcObject = c.remoteStream; a.muted = false;
+    var ap = a.play && a.play(); if (ap && ap.catch) ap.catch(function(){});
+  }
+}
+function unlockCallAudio(){
+  var el = document.getElementById('call-remote-audio');
+  if (el){ try { var p = el.play(); if (p && p.catch) p.catch(function(){}); } catch (e) {} }
+}
+function buildCallUi(){
+  var layer = ensureCallLayer();
+  var c = ui.call; if (!c) return;
+  var p = c.peer || {};
+  var isVid = !!c.video;
+  layer.style.display = 'block';
+  layer.innerHTML = '<div class="call-screen">' +
+    (isVid ? '<video class="call-bg-video" id="call-remote-video" autoplay playsinline muted></video>' : '') +
+    '<audio id="call-remote-audio" autoplay playsinline></audio>' +
+    (!isVid ? '<div class="call-avatar">' + avatar(p.handle || 'x', p.name || p.handle || '', 110, p.avatar_url) + '</div>' : '') +
+    (isVid ? '<div class="call-local"><video id="call-local-video" autoplay playsinline muted></video></div>' : '') +
+    '<div class="call-info"><b>@' + esc(p.handle || '') + '</b><span id="call-status"></span></div>' +
+    '<div class="call-actions" id="call-actions"></div>' +
+  '</div>';
+  attachLocalMedia(c);
+  attachRemoteMedia(c);
+  updateCallUi();
+}
+function updateCallUi(){
+  var c = ui.call; if (!c) return;
+  var st = document.getElementById('call-status');
+  if (st) st.textContent = callStatusText();
+  var acts = document.getElementById('call-actions');
+  if (!acts) return;
+  var isVid = !!c.video;
+  var html = '';
+  if (c.state !== 'ringing'){
+    html += '<button class="call-btn ghost" type="button" data-act="call-mute">' + (c.muted ? 'Unmute mic' : 'Mute mic') + '</button>';
+    if (isVid) html += '<button class="call-btn ghost" type="button" data-act="call-cam">' + (c.camOff ? 'Camera on' : 'Camera off') + '</button>';
+  }
+  html += '<button class="call-btn end" type="button" data-act="call-end">' + (c.state === 'ringing' ? 'Cancel' : 'End') + '</button>';
+  if (acts.getAttribute('data-html') !== html){ acts.innerHTML = html; acts.setAttribute('data-html', html); }
 }
 function renderCall(){
   var layer = ensureCallLayer();
   if (ui.call){
-    var c = ui.call, p = c.peer || {};
-    var isVid = !!c.video;
-    layer.style.display = 'block';
-    layer.innerHTML = '<div class="call-screen">' +
-      (isVid ? '<video class="call-bg-video" id="call-remote-video" autoplay playsinline></video>' : '<audio id="call-remote-audio" autoplay></audio>') +
-      (isVid ? '<audio id="call-remote-audio" autoplay></audio>' : '<div class="call-avatar">' + avatar(p.handle || 'x', p.name || p.handle || '', 110, p.avatar_url) + '</div>') +
-      (isVid ? '<div class="call-local"><video id="call-local-video" autoplay playsinline muted></video></div>' : '') +
-      '<div class="call-info"><b>@' + esc(p.handle || '') + '</b><span>' + esc(callStatusText()) + '</span></div>' +
-      '<div class="call-actions">' +
-        (c.state !== 'ringing' ? '<button class="call-btn ghost" type="button" data-act="call-mute">' + (c.muted ? 'Unmute mic' : 'Mute mic') + '</button>' : '') +
-        (c.state !== 'ringing' && isVid ? '<button class="call-btn ghost" type="button" data-act="call-cam">' + (c.camOff ? 'Camera on' : 'Camera off') + '</button>' : '') +
-        '<button class="call-btn end" type="button" data-act="call-end">' + (c.state === 'ringing' ? 'Cancel' : 'End') + '</button></div>' +
-    '</div>';
-    var lv = layer.querySelector('#call-local-video'); if (lv && c.localStream) lv.srcObject = c.localStream;
-    var rv = layer.querySelector('#call-remote-video'); if (rv && c.remoteStream){ rv.srcObject = c.remoteStream; var rp = rv.play && rv.play(); if (rp && rp.catch) rp.catch(function(){}); }
-    var ra = layer.querySelector('#call-remote-audio'); if (ra && c.remoteStream){ ra.srcObject = c.remoteStream; var ap = ra.play && ra.play(); if (ap && ap.catch) ap.catch(function(){}); }
+    if (layer.getAttribute('data-call') !== ui.call.id || layer.getAttribute('data-mode') !== 'active'){
+      buildCallUi();
+      layer.setAttribute('data-call', ui.call.id);
+      layer.setAttribute('data-mode', 'active');
+    } else {
+      updateCallUi();
+      attachLocalMedia(ui.call);
+      attachRemoteMedia(ui.call);
+    }
     return;
   }
+  layer.removeAttribute('data-call');
+  layer.removeAttribute('data-mode');
   if (ui.incoming){
     var ip = ui.incoming.from || {};
     layer.style.display = 'block';
-    layer.innerHTML = '<div class="call-screen"><div class="call-avatar">' + avatar(ip.handle || 'x', ip.name || ip.handle || 'Someone', 110, ip.avatar_url) + '</div>' +
+    layer.innerHTML = '<div class="call-screen"><div class="call-avatar ring-pulse">' + avatar(ip.handle || 'x', ip.name || ip.handle || 'Someone', 110, ip.avatar_url) + '</div>' +
       '<div class="call-info"><b>@' + esc(ip.handle || 'Someone') + '</b><span>Incoming ' + (ui.incoming.video ? 'video' : 'voice') + ' call…</span></div>' +
       '<div class="call-actions"><button class="call-btn accept" type="button" data-act="call-accept">Accept</button>' +
       '<button class="call-btn end" type="button" data-act="call-decline">Decline</button></div></div>';
@@ -1519,99 +1674,151 @@ function renderCall(){
   layer.style.display = 'none';
   layer.innerHTML = '';
 }
+var callChannels = {};
+function makeCallChannel(callId, onSignal){
+  var rec = { ch: null, joined: false, waiting: [], callId: callId };
+  var ch = sb.channel('swet-call-' + callId, { config: { broadcast: { self: false } } });
+  rec.ch = ch;
+  callChannels[callId] = rec;
+  ch.on('broadcast', { event: 'signal' }, function(msg){ if (msg && msg.payload) onSignal(msg.payload); });
+  ch.subscribe(function(status){
+    if (status !== 'SUBSCRIBED') return;
+    rec.joined = true;
+    var q = rec.waiting; rec.waiting = [];
+    q.forEach(function(p){ try { ch.send({ type: 'broadcast', event: 'signal', payload: p }); } catch (e) {} });
+  });
+  return rec;
+}
+function dropCallChannel(rec, delay){
+  if (!rec) return;
+  delete callChannels[rec.callId || ''];
+  var go = function(){ try { sb.removeChannel(rec.ch); } catch (e) {} };
+  if (delay) setTimeout(go, delay); else go();
+}
 function joinCallChannel(){
-  var c = ui.call; if (!c || c.channel) return;
-  var ch = sb.channel('swet-call-' + c.id, { config: { broadcast: { self: false } } });
-  ch.on('broadcast', { event: 'signal' }, function(msg){ if (msg && msg.payload) handleCallSignal(msg.payload); });
-  ch.subscribe();
-  c.channel = ch;
+  var c = ui.call; if (!c || c.chanRec) return;
+  c.chanRec = makeCallChannel(c.id, handleCallSignal);
 }
 function sendSignal(payload){
-  if (ui.call && ui.call.channel) ui.call.channel.send({ type: 'broadcast', event: 'signal', payload: payload });
+  var c = ui.call; if (!c || !c.chanRec) return;
+  var rec = c.chanRec;
+  if (rec.joined){ try { rec.ch.send({ type: 'broadcast', event: 'signal', payload: payload }); } catch (e) {} }
+  else rec.waiting.push(payload);
 }
+var inviteChannels = {};
 function sendInvite(payload){
-  var ch = sb.channel('swet-ring-' + payload.to, { config: { broadcast: { self: false } } });
-  ch.subscribe(function(status){
-    if (status === 'SUBSCRIBED') ch.send({ type: 'broadcast', event: 'invite', payload: payload });
-  });
-  setTimeout(function(){ try { sb.removeChannel(ch); } catch (e) {} }, 20000);
-}
-function waitIce(pc){
-  return new Promise(function(resolve){
-    if (pc.iceGatheringState === 'complete'){ resolve(); return; }
-    var done = false;
-    var finish = function(){ if (!done){ done = true; resolve(); } };
-    pc.addEventListener('icegatheringstatechange', function(){ if (pc.iceGatheringState === 'complete') finish(); });
-    setTimeout(finish, 2500);
-  });
+  var rec = inviteChannels[payload.to];
+  if (!rec){
+    var ch = sb.channel('swet-ring-' + payload.to, { config: { broadcast: { self: false } } });
+    rec = { ch: ch, joined: false, waiting: [] };
+    inviteChannels[payload.to] = rec;
+    ch.subscribe(function(status){
+      if (status !== 'SUBSCRIBED') return;
+      rec.joined = true;
+      var q = rec.waiting; rec.waiting = [];
+      q.forEach(function(p){ try { ch.send({ type: 'broadcast', event: 'invite', payload: p }); } catch (e) {} });
+    });
+  }
+  if (rec.joined){ try { rec.ch.send({ type: 'broadcast', event: 'invite', payload: payload }); } catch (e) {} }
+  else rec.waiting.push(payload);
 }
 function makePeerConnection(){
   var c = ui.call;
-  var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  var pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
   c.pc = pc;
+  c.pendingCandidates = c.pendingCandidates || [];
   if (c.localStream) c.localStream.getTracks().forEach(function(t){ pc.addTrack(t, c.localStream); });
   pc.ontrack = function(ev){
     c.remoteStream = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
-    renderCall();
+    attachRemoteMedia(c);
+  };
+  pc.onicecandidate = function(ev){
+    if (ev.candidate) sendSignal({ type: 'candidate', candidate: ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate });
   };
   pc.onconnectionstatechange = function(){
-    if (pc.connectionState === 'connected') c.state = 'active';
+    if (pc.connectionState === 'connected'){ c.state = 'active'; stopRing(); }
     else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected' || pc.connectionState === 'closed') c.state = pc.connectionState;
-    renderCall();
+    updateCallUi();
   };
   return pc;
+}
+function flushCandidates(c){
+  if (!c.pc || !c.pc.remoteDescription || !c.pendingCandidates || !c.pendingCandidates.length) return;
+  var list = c.pendingCandidates; c.pendingCandidates = [];
+  list.forEach(function(cand){ try { c.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(function(){}); } catch (e) {} });
+}
+function callMediaConstraints(video){
+  return {
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false
+  };
 }
 function startCall(handle, video){
   var prof = profileByHandle(handle);
   if (!prof || !me) return;
   if (ui.call || ui.incoming){ toast('Finish the current call first'); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('Calls need a secure connection and a microphone'); return; }
+  ensureAudio();
   var cid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
   ui.call = { id: cid, peer: prof, video: !!video, role: 'caller', state: 'ringing', pc: null, localStream: null, remoteStream: null, channel: null };
   renderCall();
-  navigator.mediaDevices.getUserMedia({ audio: true, video: !!video }).then(function(stream){
+  unlockCallAudio();
+  startRing('outgoing');
+  navigator.mediaDevices.getUserMedia(callMediaConstraints(!!video)).then(function(stream){
     if (!ui.call || ui.call.id !== cid){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     ui.call.localStream = stream;
-    renderCall();
+    attachLocalMedia(ui.call);
     joinCallChannel();
     sendInvite({ to: prof.id, callId: cid, from: { id: me.id, handle: me.handle, name: me.name || me.handle, avatar_url: me.avatar_url || '' }, video: !!video });
     ui.call.timer = setTimeout(function(){
       if (ui.call && ui.call.id === cid && ui.call.state === 'ringing'){ toast('No answer'); endCall(true); }
     }, 35000);
   }).catch(function(){
+    stopRing();
     ui.call = null; renderCall();
     toast('Allow camera and microphone access to make calls');
   });
 }
 async function acceptIncoming(){
   var inv = ui.incoming; if (!inv || !me) return;
+  stopRing();
+  ensureAudio();
   ui.incoming = null;
   var peerProf = profileById(inv.from.id) || profileByHandle(inv.from.handle) || inv.from;
-  ui.call = { id: inv.callId, peer: peerProf, video: !!inv.video, role: 'callee', state: 'connecting', pc: null, localStream: null, remoteStream: null, channel: null };
+  var cid = inv.callId;
+  ui.call = { id: cid, peer: peerProf, video: !!inv.video, role: 'callee', state: 'connecting', pc: null, localStream: null, remoteStream: null, channel: null };
   renderCall();
+  unlockCallAudio();
   try {
-    var stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !!inv.video });
+    var stream = await navigator.mediaDevices.getUserMedia(callMediaConstraints(!!inv.video));
+    if (!ui.call || ui.call.id !== cid){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     ui.call.localStream = stream;
-    renderCall();
-    joinCallChannel();
+    attachLocalMedia(ui.call);
+    if (incomingChannelRec && incomingChannelRec.callId === cid){
+      ui.call.chanRec = incomingChannelRec;
+      incomingChannelRec = null;
+    } else {
+      joinCallChannel();
+    }
     sendSignal({ type: 'accept' });
     makePeerConnection();
   } catch (err) {
-    if (ui.call && ui.call.id === inv.callId) sendSignal({ type: 'decline' });
+    if (ui.call && ui.call.id === cid) sendSignal({ type: 'decline' });
     ui.call = null; renderCall();
     toast('Allow camera and microphone access to answer the call');
   }
 }
 function declineIncoming(){
+  stopRing();
   var inv = ui.incoming; ui.incoming = null;
-  if (inv && inv.callId){
-    var ch = sb.channel('swet-call-' + inv.callId, { config: { broadcast: { self: false } } });
-    ch.subscribe(function(st){
-      if (st === 'SUBSCRIBED'){
-        ch.send({ type: 'broadcast', event: 'signal', payload: { type: 'decline' } });
-        setTimeout(function(){ try { sb.removeChannel(ch); } catch (e) {} }, 1500);
-      }
-    });
+  var rec = incomingChannelRec; incomingChannelRec = null;
+  if (!rec && inv && inv.callId){
+    rec = makeCallChannel(inv.callId, function(){});
+  }
+  if (rec){
+    if (rec.joined){ try { rec.ch.send({ type: 'broadcast', event: 'signal', payload: { type: 'decline' } }); } catch (e) {} }
+    else rec.waiting.push({ type: 'decline' });
+    dropCallChannel(rec, 1500);
   }
   renderCall();
 }
@@ -1619,14 +1826,19 @@ async function handleCallSignal(p){
   var c = ui.call; if (!c || !p) return;
   if (p.type === 'decline'){ toast('Call declined'); endCall(false); return; }
   if (p.type === 'bye'){ endCall(false); return; }
+  if (p.type === 'candidate'){
+    if (c.pc && c.pc.remoteDescription) c.pc.addIceCandidate(new RTCIceCandidate(p.candidate)).catch(function(){});
+    else { c.pendingCandidates = c.pendingCandidates || []; c.pendingCandidates.push(p.candidate); }
+    return;
+  }
   if (p.type === 'accept' && c.role === 'caller' && c.state === 'ringing'){
-    c.state = 'connecting'; renderCall();
+    stopRing();
+    c.state = 'connecting'; updateCallUi();
     clearTimeout(c.timer);
     try {
       var pc = makePeerConnection();
       var offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      await waitIce(pc);
       sendSignal({ type: 'offer', sdp: pc.localDescription });
     } catch (e) { console.error('call offer failed', e); toast('Could not start the call'); endCall(true); }
     return;
@@ -1635,26 +1847,27 @@ async function handleCallSignal(p){
     try {
       if (!c.pc) makePeerConnection();
       await c.pc.setRemoteDescription(new RTCSessionDescription(p.sdp));
+      flushCandidates(c);
       var ans = await c.pc.createAnswer();
       await c.pc.setLocalDescription(ans);
-      await waitIce(c.pc);
       sendSignal({ type: 'answer', sdp: c.pc.localDescription });
     } catch (e) { console.error('call answer failed', e); toast('Could not answer the call'); endCall(true); }
     return;
   }
   if (p.type === 'answer' && c.role === 'caller'){
-    try { await c.pc.setRemoteDescription(new RTCSessionDescription(p.sdp)); } catch (e) {}
+    try { await c.pc.setRemoteDescription(new RTCSessionDescription(p.sdp)); flushCandidates(c); } catch (e) {}
   }
 }
 function endCall(sendBye){
+  stopRing();
   var c = ui.call;
   ui.call = null; ui.incoming = null;
   if (c){
     clearTimeout(c.timer);
-    if (sendBye && c.channel){ try { c.channel.send({ type: 'broadcast', event: 'signal', payload: { type: 'bye' } }); } catch (e) {} }
+    if (sendBye && c.chanRec){ try { c.chanRec.ch.send({ type: 'broadcast', event: 'signal', payload: { type: 'bye' } }); } catch (e) {} }
     if (c.localStream) c.localStream.getTracks().forEach(function(t){ t.stop(); });
     if (c.pc){ try { c.pc.close(); } catch (e) {} }
-    if (c.channel){ try { sb.removeChannel(c.channel); } catch (e) {} }
+    dropCallChannel(c.chanRec, 500);
   }
   renderCall();
 }
@@ -1787,27 +2000,133 @@ async function afterLogin(){
   me = await ensureProfile(u);
   await loadAll();
   subscribeRing();
+  subscribeMessages();
   buildTabs();
   render();
+  updateMsgBadge();
+  maybeShowWhatsNew();
 }
 
+/* ---------- message sync: merge, live broadcast, unread badge ---------- */
+function mergeMessages(rows){
+  var byId = {};
+  (state.messages || []).forEach(function(m){ if (m && m.id) byId[m.id] = m; });
+  (rows || []).forEach(function(m){ if (m && m.id) byId[m.id] = m; });
+  state.messages = Object.keys(byId).map(function(k){ return byId[k]; })
+    .sort(function(a, b){ return new Date(a.created_at) - new Date(b.created_at); });
+}
+function readKey(){ return 'swet.read.' + (me ? me.id : ''); }
+function lastReadAt(){ try { return Number(localStorage.getItem(readKey()) || 0); } catch (e) { return 0; } }
+function markRead(){ if (!me) return; try { localStorage.setItem(readKey(), String(Date.now())); } catch (e) {} updateMsgBadge(); }
+function unreadCount(){
+  if (!me) return 0;
+  var t = lastReadAt();
+  return activeMessages().filter(function(m){ return m.recipient === me.id && new Date(m.created_at).getTime() > t; }).length;
+}
+function updateMsgBadge(){
+  var link = document.querySelector('#top-actions a[href="#/messages"]');
+  if (!link) return;
+  var n = unreadCount();
+  var b = link.querySelector('.badge');
+  if (!n){ if (b) b.remove(); return; }
+  if (!b){ b = document.createElement('span'); b.className = 'badge'; link.appendChild(b); }
+  b.textContent = n > 9 ? '9+' : String(n);
+}
+function subscribeMessages(){
+  if (msgChannel){ try { sb.removeChannel(msgChannel); } catch (e) {} msgChannel = null; }
+  if (!me) return;
+  msgChannel = sb.channel('swet-msg-' + me.id, { config: { broadcast: { self: false } } });
+  msgChannel.on('broadcast', { event: 'message' }, function(msg){ if (msg && msg.payload) onIncomingMessage(msg.payload); });
+  msgChannel.subscribe();
+}
+var msgSendChannels = {};
+function broadcastMessage(row){
+  if (!me || !row || !row.recipient) return;
+  var target = row.recipient === me.id ? row.sender : row.recipient;
+  if (!target) return;
+  var rec = msgSendChannels[target];
+  if (!rec){
+    var ch = sb.channel('swet-msg-' + target, { config: { broadcast: { self: false } } });
+    rec = { ch: ch, joined: false, waiting: [] };
+    msgSendChannels[target] = rec;
+    ch.subscribe(function(status){
+      if (status !== 'SUBSCRIBED') return;
+      rec.joined = true;
+      var q = rec.waiting; rec.waiting = [];
+      q.forEach(function(p){ try { ch.send({ type: 'broadcast', event: 'message', payload: p }); } catch (e) {} });
+    });
+  }
+  if (rec.joined){ try { rec.ch.send({ type: 'broadcast', event: 'message', payload: row }); } catch (e) {} }
+  else rec.waiting.push(row);
+}
+function onIncomingMessage(row){
+  if (!me || !row || row.recipient !== me.id) return;
+  mergeMessages([row]);
+  var r = route();
+  var sender = profileById(row.sender);
+  var viewingThis = !!(r.name === 'messages' && r.arg && sender && sender.handle === r.arg);
+  if (viewingThis){
+    var box = document.getElementById('chat-messages');
+    if (box){ box.innerHTML = chatMessagesHtml(row.sender); window.scrollTo(0, document.body.scrollHeight); }
+    markRead();
+    return;
+  }
+  if (r.name === 'messages'){
+    var view = document.getElementById('view');
+    if (view) view.innerHTML = viewMessages();
+  }
+  updateMsgBadge();
+  var txt = row.body ? '\u201c' + row.body.slice(0, 60) + '\u201d' : (row.image_url ? 'a photo' : 'a voice note');
+  toast('New message from @' + (sender ? sender.handle : 'someone') + ': ' + txt);
+}
 async function refreshMessages(){
   if (!session || !me || document.hidden) return;
-  var r = route();
-  if (r.name !== 'messages') return;
   var res = await sb.from('swet_messages').select(MSG_SELECT)
     .or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000);
   if (res.error || !res.data) return;
-  var fresh = res.data;
-  if (fresh.length === state.messages.length && (!fresh.length || fresh[fresh.length - 1].id === state.messages[state.messages.length - 1].id)) return;
-  state.messages = fresh;
-  if (r.arg){
-    var prof = profileByHandle(r.arg);
+  var known = {};
+  (state.messages || []).forEach(function(m){ known[m.id] = true; });
+  var freshIncoming = res.data.filter(function(m){ return !known[m.id] && m.recipient === me.id; });
+  var changed = freshIncoming.length || res.data.length !== (state.messages || []).length;
+  if (!changed) return;
+  mergeMessages(res.data);
+  var r = route();
+  var viewingPeer = (r.name === 'messages' && r.arg) ? profileByHandle(r.arg) : null;
+  if (viewingPeer){
     var box = document.getElementById('chat-messages');
-    if (prof && box){ box.innerHTML = chatMessagesHtml(prof.id); window.scrollTo(0, document.body.scrollHeight); }
-  } else {
+    if (box){ box.innerHTML = chatMessagesHtml(viewingPeer.id); window.scrollTo(0, document.body.scrollHeight); }
+    markRead();
+  } else if (r.name === 'messages'){
     var view = document.getElementById('view');
     if (view) view.innerHTML = viewMessages();
+    markRead();
+  }
+  var otherIncoming = freshIncoming.filter(function(m){ return !(viewingPeer && m.sender === viewingPeer.id); });
+  if (otherIncoming.length){
+    var last = otherIncoming[otherIncoming.length - 1];
+    var sProf = profileById(last.sender);
+    updateMsgBadge();
+    toast('New message from @' + (sProf ? sProf.handle : 'someone'));
+  }
+}
+async function refreshPeople(){
+  if (!session || !me || document.hidden) return;
+  var res = await sb.from('swet_profiles').select('id, handle, name, bio, avatar_url, is_private, note, note_at, created_at').limit(500);
+  if (res.error || !res.data) return;
+  var before = (state.profiles || []).length;
+  state.profiles = res.data;
+  if (me){ for (var i = 0; i < res.data.length; i++) if (res.data[i].id === me.id) me = res.data[i]; }
+  if (res.data.length !== before){
+    var r = route();
+    if (r.name === 'explore'){
+      var qEl = document.getElementById('q');
+      var resEl = document.getElementById('explore-results');
+      if (qEl && document.activeElement === qEl && resEl) resEl.innerHTML = exploreResults();
+      else render();
+    } else if (r.name === 'messages' && !r.arg){
+      var view = document.getElementById('view');
+      if (view) view.innerHTML = viewMessages();
+    }
   }
 }
 
@@ -1837,8 +2156,9 @@ function buildTabs(){
     '<a class="tab" href="#/activity" data-tab="activity" aria-label="Activity">' + icon('heart') + '</a>' +
     '<a class="tab" href="#/profile/' + encodeURIComponent(me.handle) + '" data-tab="profile" aria-label="Profile">' + icon('user') + '</a>';
   document.getElementById('top-actions').innerHTML =
-    '<a class="icon-btn" href="#/messages" aria-label="Messages">' + icon('share') + '</a>' +
+    '<a class="icon-btn msg-btn" href="#/messages" aria-label="Messages">' + icon('share') + '</a>' +
     '<a href="#/profile/' + encodeURIComponent(me.handle) + '" aria-label="Your profile">' + avatar(me.handle, me.name, 30, me.avatar_url) + '</a>';
+  updateMsgBadge();
 }
 function updateTabs(name){
   var tabs = document.querySelectorAll('.tab');
@@ -1883,6 +2203,9 @@ function render(opts){
 
   if (r.name === 'messages' && r.arg){
     requestAnimationFrame(function(){ window.scrollTo(0, document.body.scrollHeight); });
+    markRead();
+  } else if (r.name === 'messages'){
+    markRead();
   }
   if (r.name === 'reels') requestAnimationFrame(setupReels);
   if (!(r.name === 'messages' || r.name === 'reels')) { if (window.__reelObs) { window.__reelObs.disconnect(); window.__reelObs = null; } }
@@ -1955,6 +2278,7 @@ document.addEventListener('click', function(e){
       return;
     }
     if (act === 'call-accept'){ acceptIncoming(); return; }
+    if (act === 'whatsnew-close'){ closeOverlay(); return; }
     if (act === 'call-decline'){ declineIncoming(); return; }
     if (act === 'toggle-disappear'){
       var dp = profileByHandle(el.getAttribute('data-handle'));
@@ -2050,7 +2374,8 @@ document.addEventListener('submit', function(e){
       .select(MSG_SELECT).single()
       .then(function(r){
         if (r.error){ toast('Could not send: ' + r.error.message); return; }
-        state.messages.push(r.data);
+        mergeMessages([r.data]);
+        broadcastMessage(r.data);
         var box = document.getElementById('chat-messages');
         if (box){ box.innerHTML = chatMessagesHtml(prof.id); window.scrollTo(0, document.body.scrollHeight); }
       });
@@ -2166,6 +2491,28 @@ window.addEventListener('hashchange', function(){
   render();
 });
 
+/* ---------- update announcement for everyone who already has the app ---------- */
+var APP_VERSION = 'swet-2026-12-28-v8';
+var WHATS_NEW = [
+  'Call ringtone — your phone now rings and vibrates when someone calls you.',
+  'Clearer call audio — both sides can hear each other, and calls connect faster.',
+  'Instant messages — new messages arrive right away and show a badge on the Messages icon.',
+  'All accounts — every account now appears in Explore under All accounts.'
+];
+function maybeShowWhatsNew(){
+  if (!me) return;
+  var seen = '';
+  try { seen = localStorage.getItem('swet.seenVersion') || ''; } catch (e) {}
+  if (seen === APP_VERSION) return;
+  try { localStorage.setItem('swet.seenVersion', APP_VERSION); } catch (e) {}
+  var ov = document.getElementById('overlay');
+  ov.hidden = false;
+  ov.className = 'overlay backdrop';
+  ov.innerHTML = '<div class="sheet whatsnew" role="dialog" aria-label="What is new in Swet">' +
+    '<div class="whatsnew-body"><h2>Swet just got an update</h2>' +
+    '<ul>' + WHATS_NEW.map(function(t){ return '<li>' + t + '</li>'; }).join('') + '</ul>' +
+    '<button class="btn full" type="button" data-act="whatsnew-close">Got it</button></div></div>';
+}
 /* =========================================================
    Boot
    ========================================================= */
@@ -2194,7 +2541,9 @@ async function boot(){
   } catch (err) {
     document.getElementById('view').innerHTML = '<div class="empty"><b>Could not load Swet</b>Check your connection and reload.</div>';
   }
-  setInterval(refreshMessages, 4000);
+  setInterval(refreshMessages, 3000);
+  setInterval(refreshPeople, 10000);
+  if ('serviceWorker' in navigator){ navigator.serviceWorker.getRegistration().then(function(r){ if (r && r.update) r.update().catch(function(){}); }).catch(function(){}); }
   sb.auth.onAuthStateChange(function(evt, sess){
     if (evt === 'SIGNED_OUT'){
       session = null; me = null; state = emptyState();
