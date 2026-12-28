@@ -333,6 +333,37 @@ a.stat:hover span{text-decoration:underline}
 .page-head a.icon-btn{margin-left:-6px}
 .face-plus{background:var(--chip);color:var(--muted)}
 .face-plus svg{width:22px;height:22px}
+
+/* ---------- calls ---------- */
+#call-layer .call-screen{position:fixed;inset:0;z-index:95;background:#0b0b0e;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;overflow:hidden}
+.call-bg-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:0}
+.call-avatar{position:relative;z-index:1;width:110px;height:110px;border-radius:50%;overflow:hidden}
+.call-avatar .avatar{width:110px !important;height:110px !important;font-size:40px !important}
+.call-local{position:absolute;right:12px;top:16px;width:100px;height:150px;border-radius:12px;overflow:hidden;background:#000;z-index:2;border:1px solid rgba(255,255,255,.25)}
+.call-local video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.call-info{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.call-info b{font-size:18px}
+.call-info span{font-size:13px;color:rgba(255,255,255,.8)}
+.call-actions{position:relative;z-index:2;display:flex;gap:14px;margin-top:18px}
+.call-btn{border:0;border-radius:999px;padding:14px 24px;font-weight:650;font-size:14px;background:#2a2a33;color:#fff}
+.call-btn.end{background:#e0245e}
+.call-btn.accept{background:#1db954}
+
+/* chat attachments */
+.chat-attach{position:relative;overflow:hidden;width:36px;height:36px;flex:0 0 auto}
+.chat-attach input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.chat-attach svg{width:22px;height:22px}
+.chat-mic{width:36px;height:36px;flex:0 0 auto;color:var(--muted)}
+.chat-mic svg{width:22px;height:22px}
+.chat-mic.rec{color:#e0245e}
+.chat-mic.rec svg{filter:drop-shadow(0 0 6px rgba(224,36,94,.7))}
+.chat-form input[type="text"]{border:1px solid var(--line)}
+.bubble.media{padding:6px;display:flex;flex-direction:column;gap:6px;min-width:120px}
+.bubble-img{max-width:220px;width:100%;border-radius:12px;display:block}
+.bubble-audio{width:220px;max-width:100%;height:36px}
+.bubble-text{padding:0 4px;word-break:break-word}
+.bubble.media .bubble-text{padding:0 6px 2px}
+.call-btn.ghost{background:rgba(255,255,255,.18)}
 </style>
 </head>
 <body>
@@ -372,6 +403,8 @@ var POST_SELECT = 'id, caption, location, image_url, video_url, created_at, ' +
   'author:swet_profiles!swet_posts_author_fkey(id, handle, name, avatar_url), ' +
   'likes:swet_likes(user_id, created_at), ' +
   'comments:swet_comments(id, text, created_at, author:swet_profiles!swet_comments_author_fkey(id, handle, name, avatar_url))';
+
+var MSG_SELECT = 'id, sender, recipient, body, created_at, expires_at, image_url, audio_url';
 
 var ui = {
   q: '', tag: 'all', profileTab: 'posts', editing: false,
@@ -496,6 +529,10 @@ function icon(name, filled){
   else if (name === 'grid') body = '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>';
   else if (name === 'play') body = '<path d="M8 5.2v13.6L19 12z"/>';
   else if (name === 'reels') body = '<rect x="3.3" y="3.3" width="17.4" height="17.4" rx="5"/><path d="m10.2 8.5 5.8 3.5-5.8 3.5z"/>';
+  else if (name === 'phone') body = '<path d="M21.6 16.9v2.6a1.8 1.8 0 0 1-2 1.8 18 18 0 0 1-7.8-2.8 17.7 17.7 0 0 1-5.4-5.4A18 18 0 0 1 3.6 5.3a1.8 1.8 0 0 1 1.8-2h2.6a1.8 1.8 0 0 1 1.8 1.5c.1.9.3 1.8.6 2.6a1.8 1.8 0 0 1-.4 1.9L8.8 10.4a15 15 0 0 0 5 5l1.1-1.2a1.8 1.8 0 0 1 1.9-.4c.8.3 1.7.5 2.6.6a1.8 1.8 0 0 1 1.5 1.8z"/>';
+  else if (name === 'video') body = '<path d="M21.5 7.6 15 12l6.5 4.4V7.6z"/><rect x="2.5" y="5.5" width="12.5" height="13" rx="3"/>';
+  else if (name === 'mic') body = '<rect x="9" y="2.3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>';
+  else if (name === 'image') body = '<rect x="3.2" y="4.5" width="17.6" height="15" rx="3.5"/><circle cx="8.8" cy="9.8" r="1.6"/><path d="m4.5 17.5 4.8-4.6 3.6 3.4 2.6-2.3 4 3.5"/>';
   return '<svg viewBox="0 0 24 24" fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
 }
 
@@ -912,8 +949,12 @@ function chatMessagesHtml(profileId){
   }
   return msgs.map(function(m){
     var mine = m.sender === me.id;
+    var media = '';
+    if (m.image_url) media += '<img class="bubble-img" src="' + esc(m.image_url) + '" alt="Shared photo" loading="lazy">';
+    if (m.audio_url) media += '<audio class="bubble-audio" controls src="' + esc(m.audio_url) + '" preload="metadata"></audio>';
+    var text = m.body ? '<span class="bubble-text">' + esc(m.body) + '</span>' : '';
     return '<div class="msg ' + (mine ? 'mine' : 'theirs') + '">' +
-      '<div class="bubble">' + esc(m.body) + '</div>' +
+      '<div class="bubble' + (media ? ' media' : '') + '">' + media + text + '</div>' +
       '<time class="msg-time" datetime="' + new Date(m.created_at).toISOString() + '">' + rel(m.created_at) + (m.expires_at ? ' · vanishes' : '') + '</time>' +
     '</div>';
   }).join('');
@@ -926,11 +967,15 @@ function viewChat(handle){
       '<a class="icon-btn" href="#/messages" aria-label="Back to messages">' + icon('back') + '</a>' +
       '<a class="chat-who" href="#/profile/' + esc(prof.handle) + '">' + avatar(prof.handle, prof.name || prof.handle, 34, prof.avatar_url) +
         '<span><b>' + esc(prof.name || prof.handle) + '</b><span class="handle">@' + esc(prof.handle) + '</span></span></a>' +
+      '<button class="icon-btn" type="button" data-act="call" data-handle="' + esc(prof.handle) + '" data-video="0" aria-label="Voice call">' + icon('phone') + '</button>' +
+      '<button class="icon-btn" type="button" data-act="call" data-handle="' + esc(prof.handle) + '" data-video="1" aria-label="Video call">' + icon('video') + '</button>' +
       '<button class="chat-disappear' + (isDisappearing(prof.id) ? ' on' : '') + '" type="button" data-act="toggle-disappear" data-handle="' + esc(prof.handle) + '" aria-pressed="' + isDisappearing(prof.id) + '">' + (isDisappearing(prof.id) ? 'Vanish: on' : 'Vanish: off') + '</button>' +
     '</div>' +
     (isDisappearing(prof.id) ? '<p class="disappear-note">Disappearing messages are on — new messages vanish 24 hours after sending.</p>' : '') +
     '<div class="chat-messages" id="chat-messages">' + chatMessagesHtml(prof.id) + '</div>' +
     '<form class="chat-form" id="chat-form" data-handle="' + esc(prof.handle) + '">' +
+      '<label class="icon-btn chat-attach" aria-label="Send a photo">' + icon('image') + '<input type="file" accept="image/*" id="chat-image-input" aria-label="Send a photo"></label>' +
+      '<button class="icon-btn chat-mic" type="button" data-act="voice-record" aria-label="Record voice note">' + icon('mic') + '</button>' +
       '<input name="body" type="text" placeholder="Message…" aria-label="Write a message" autocomplete="off" maxlength="1000">' +
       '<button type="submit">Send</button>' +
     '</form>' +
@@ -1350,11 +1395,268 @@ async function doSignUp(name, handle, email, password){
   await afterLogin();
 }
 async function doSignOut(){
+  if (ringChannel){ try { sb.removeChannel(ringChannel); } catch (e) {} ringChannel = null; }
+  if (ui.call || ui.incoming) endCall(true);
   await sb.auth.signOut();
   session = null; me = null; state = emptyState();
   ui.modalPost = null; ui.story = null; ui.editing = false; ui.profileTab = 'posts'; ui.q = ''; ui.tag = 'all'; ui.storyDraft = null;
   buildTabs();
   render();
+}
+
+/* ---------- chat attachments: photos & voice notes ---------- */
+var voiceRec = null;
+function updateMicUi(){
+  var b = document.querySelector('.chat-mic');
+  if (b){ b.classList.toggle('rec', !!voiceRec); b.setAttribute('aria-label', voiceRec ? 'Stop recording' : 'Record voice note'); }
+}
+async function toggleVoiceRecord(){
+  if (voiceRec){
+    try { voiceRec.recorder.stop(); } catch (e) { voiceRec = null; updateMicUi(); }
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){ toast('Voice notes need a microphone'); return; }
+  try {
+    var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    var mr = new MediaRecorder(stream);
+    voiceRec = { recorder: mr, stream: stream, chunks: [] };
+    mr.ondataavailable = function(e){ if (e.data && e.data.size && voiceRec) voiceRec.chunks.push(e.data); };
+    mr.onstop = function(){
+      var r = voiceRec; voiceRec = null;
+      try { r.stream.getTracks().forEach(function(t){ t.stop(); }); } catch (e) {}
+      var blob = new Blob(r.chunks, { type: r.recorder.mimeType || 'audio/webm' });
+      updateMicUi();
+      if (blob.size < 300){ return; }
+      sendAttachmentMessage('audio', blob);
+    };
+    mr.start();
+    updateMicUi();
+    toast('Recording… tap the mic again to send');
+  } catch (e) {
+    voiceRec = null; updateMicUi();
+    toast('Allow microphone access to record a voice note');
+  }
+}
+async function sendAttachmentMessage(kind, fileOrBlob){
+  var r = route();
+  if (r.name !== 'messages' || !r.arg || !me) return;
+  var prof = profileByHandle(r.arg);
+  if (!prof) return;
+  var ext = kind === 'image' ? (((fileOrBlob.name || 'jpg').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg') : 'webm';
+  var uid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
+  var path = me.id + '/chat-' + uid + '.' + ext;
+  var up = await sb.storage.from('swet-media').upload(path, fileOrBlob, { contentType: fileOrBlob.type || (kind === 'image' ? 'image/jpeg' : 'audio/webm') });
+  if (up.error){ toast('Upload failed: ' + up.error.message); return; }
+  var url = sb.storage.from('swet-media').getPublicUrl(path).data.publicUrl;
+  var payload = { sender: me.id, recipient: prof.id, body: '' };
+  if (kind === 'image') payload.image_url = url; else payload.audio_url = url;
+  if (isDisappearing(prof.id)) payload.expires_at = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+  var ins = await sb.from('swet_messages').insert(payload).select(MSG_SELECT).single();
+  if (ins.error){ toast('Could not send: ' + ins.error.message); return; }
+  state.messages.push(ins.data);
+  var box = document.getElementById('chat-messages');
+  if (box){ box.innerHTML = chatMessagesHtml(prof.id); window.scrollTo(0, document.body.scrollHeight); }
+}
+
+/* ---------- voice / video calls (WebRTC + Supabase Realtime broadcast signalling) ---------- */
+var ringChannel = null;
+function ensureCallLayer(){
+  var el = document.getElementById('call-layer');
+  if (!el){ el = document.createElement('div'); el.id = 'call-layer'; document.body.appendChild(el); }
+  return el;
+}
+function subscribeRing(){
+  if (ringChannel){ try { sb.removeChannel(ringChannel); } catch (e) {} ringChannel = null; }
+  if (!me) return;
+  ringChannel = sb.channel('swet-ring-' + me.id, { config: { broadcast: { self: false } } });
+  ringChannel.on('broadcast', { event: 'invite' }, function(msg){ if (msg && msg.payload) onIncomingInvite(msg.payload); });
+  ringChannel.subscribe();
+}
+function onIncomingInvite(payload){
+  if (!me || ui.call || ui.incoming) return;
+  if (!payload || payload.to !== me.id) return;
+  ui.incoming = payload;
+  renderCall();
+}
+function callStatusText(){
+  var c = ui.call; if (!c) return '';
+  if (c.state === 'ringing') return 'Ringing…';
+  if (c.state === 'connecting') return 'Connecting…';
+  if (c.state === 'active') return 'Connected';
+  if (c.state === 'disconnected') return 'Reconnecting…';
+  return '';
+}
+function renderCall(){
+  var layer = ensureCallLayer();
+  if (ui.call){
+    var c = ui.call, p = c.peer || {};
+    var isVid = !!c.video;
+    layer.style.display = 'block';
+    layer.innerHTML = '<div class="call-screen">' +
+      (isVid ? '<video class="call-bg-video" id="call-remote-video" autoplay playsinline></video>' : '<audio id="call-remote-audio" autoplay></audio>') +
+      (isVid ? '<audio id="call-remote-audio" autoplay></audio>' : '<div class="call-avatar">' + avatar(p.handle || 'x', p.name || p.handle || '', 110, p.avatar_url) + '</div>') +
+      (isVid ? '<div class="call-local"><video id="call-local-video" autoplay playsinline muted></video></div>' : '') +
+      '<div class="call-info"><b>@' + esc(p.handle || '') + '</b><span>' + esc(callStatusText()) + '</span></div>' +
+      '<div class="call-actions">' +
+        (c.state !== 'ringing' ? '<button class="call-btn ghost" type="button" data-act="call-mute">' + (c.muted ? 'Unmute mic' : 'Mute mic') + '</button>' : '') +
+        (c.state !== 'ringing' && isVid ? '<button class="call-btn ghost" type="button" data-act="call-cam">' + (c.camOff ? 'Camera on' : 'Camera off') + '</button>' : '') +
+        '<button class="call-btn end" type="button" data-act="call-end">' + (c.state === 'ringing' ? 'Cancel' : 'End') + '</button></div>' +
+    '</div>';
+    var lv = layer.querySelector('#call-local-video'); if (lv && c.localStream) lv.srcObject = c.localStream;
+    var rv = layer.querySelector('#call-remote-video'); if (rv && c.remoteStream){ rv.srcObject = c.remoteStream; var rp = rv.play && rv.play(); if (rp && rp.catch) rp.catch(function(){}); }
+    var ra = layer.querySelector('#call-remote-audio'); if (ra && c.remoteStream){ ra.srcObject = c.remoteStream; var ap = ra.play && ra.play(); if (ap && ap.catch) ap.catch(function(){}); }
+    return;
+  }
+  if (ui.incoming){
+    var ip = ui.incoming.from || {};
+    layer.style.display = 'block';
+    layer.innerHTML = '<div class="call-screen"><div class="call-avatar">' + avatar(ip.handle || 'x', ip.name || ip.handle || 'Someone', 110, ip.avatar_url) + '</div>' +
+      '<div class="call-info"><b>@' + esc(ip.handle || 'Someone') + '</b><span>Incoming ' + (ui.incoming.video ? 'video' : 'voice') + ' call…</span></div>' +
+      '<div class="call-actions"><button class="call-btn accept" type="button" data-act="call-accept">Accept</button>' +
+      '<button class="call-btn end" type="button" data-act="call-decline">Decline</button></div></div>';
+    return;
+  }
+  layer.style.display = 'none';
+  layer.innerHTML = '';
+}
+function joinCallChannel(){
+  var c = ui.call; if (!c || c.channel) return;
+  var ch = sb.channel('swet-call-' + c.id, { config: { broadcast: { self: false } } });
+  ch.on('broadcast', { event: 'signal' }, function(msg){ if (msg && msg.payload) handleCallSignal(msg.payload); });
+  ch.subscribe();
+  c.channel = ch;
+}
+function sendSignal(payload){
+  if (ui.call && ui.call.channel) ui.call.channel.send({ type: 'broadcast', event: 'signal', payload: payload });
+}
+function sendInvite(payload){
+  var ch = sb.channel('swet-ring-' + payload.to, { config: { broadcast: { self: false } } });
+  ch.subscribe(function(status){
+    if (status === 'SUBSCRIBED') ch.send({ type: 'broadcast', event: 'invite', payload: payload });
+  });
+  setTimeout(function(){ try { sb.removeChannel(ch); } catch (e) {} }, 20000);
+}
+function waitIce(pc){
+  return new Promise(function(resolve){
+    if (pc.iceGatheringState === 'complete'){ resolve(); return; }
+    var done = false;
+    var finish = function(){ if (!done){ done = true; resolve(); } };
+    pc.addEventListener('icegatheringstatechange', function(){ if (pc.iceGatheringState === 'complete') finish(); });
+    setTimeout(finish, 2500);
+  });
+}
+function makePeerConnection(){
+  var c = ui.call;
+  var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  c.pc = pc;
+  if (c.localStream) c.localStream.getTracks().forEach(function(t){ pc.addTrack(t, c.localStream); });
+  pc.ontrack = function(ev){
+    c.remoteStream = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
+    renderCall();
+  };
+  pc.onconnectionstatechange = function(){
+    if (pc.connectionState === 'connected') c.state = 'active';
+    else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected' || pc.connectionState === 'closed') c.state = pc.connectionState;
+    renderCall();
+  };
+  return pc;
+}
+function startCall(handle, video){
+  var prof = profileByHandle(handle);
+  if (!prof || !me) return;
+  if (ui.call || ui.incoming){ toast('Finish the current call first'); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('Calls need a secure connection and a microphone'); return; }
+  var cid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
+  ui.call = { id: cid, peer: prof, video: !!video, role: 'caller', state: 'ringing', pc: null, localStream: null, remoteStream: null, channel: null };
+  renderCall();
+  navigator.mediaDevices.getUserMedia({ audio: true, video: !!video }).then(function(stream){
+    if (!ui.call || ui.call.id !== cid){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    ui.call.localStream = stream;
+    renderCall();
+    joinCallChannel();
+    sendInvite({ to: prof.id, callId: cid, from: { id: me.id, handle: me.handle, name: me.name || me.handle, avatar_url: me.avatar_url || '' }, video: !!video });
+    ui.call.timer = setTimeout(function(){
+      if (ui.call && ui.call.id === cid && ui.call.state === 'ringing'){ toast('No answer'); endCall(true); }
+    }, 35000);
+  }).catch(function(){
+    ui.call = null; renderCall();
+    toast('Allow camera and microphone access to make calls');
+  });
+}
+async function acceptIncoming(){
+  var inv = ui.incoming; if (!inv || !me) return;
+  ui.incoming = null;
+  var peerProf = profileById(inv.from.id) || profileByHandle(inv.from.handle) || inv.from;
+  ui.call = { id: inv.callId, peer: peerProf, video: !!inv.video, role: 'callee', state: 'connecting', pc: null, localStream: null, remoteStream: null, channel: null };
+  renderCall();
+  try {
+    var stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !!inv.video });
+    ui.call.localStream = stream;
+    renderCall();
+    joinCallChannel();
+    sendSignal({ type: 'accept' });
+    makePeerConnection();
+  } catch (err) {
+    if (ui.call && ui.call.id === inv.callId) sendSignal({ type: 'decline' });
+    ui.call = null; renderCall();
+    toast('Allow camera and microphone access to answer the call');
+  }
+}
+function declineIncoming(){
+  var inv = ui.incoming; ui.incoming = null;
+  if (inv && inv.callId){
+    var ch = sb.channel('swet-call-' + inv.callId, { config: { broadcast: { self: false } } });
+    ch.subscribe(function(st){
+      if (st === 'SUBSCRIBED'){
+        ch.send({ type: 'broadcast', event: 'signal', payload: { type: 'decline' } });
+        setTimeout(function(){ try { sb.removeChannel(ch); } catch (e) {} }, 1500);
+      }
+    });
+  }
+  renderCall();
+}
+async function handleCallSignal(p){
+  var c = ui.call; if (!c || !p) return;
+  if (p.type === 'decline'){ toast('Call declined'); endCall(false); return; }
+  if (p.type === 'bye'){ endCall(false); return; }
+  if (p.type === 'accept' && c.role === 'caller' && c.state === 'ringing'){
+    c.state = 'connecting'; renderCall();
+    clearTimeout(c.timer);
+    try {
+      var pc = makePeerConnection();
+      var offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitIce(pc);
+      sendSignal({ type: 'offer', sdp: pc.localDescription });
+    } catch (e) { console.error('call offer failed', e); toast('Could not start the call'); endCall(true); }
+    return;
+  }
+  if (p.type === 'offer' && c.role === 'callee'){
+    try {
+      if (!c.pc) makePeerConnection();
+      await c.pc.setRemoteDescription(new RTCSessionDescription(p.sdp));
+      var ans = await c.pc.createAnswer();
+      await c.pc.setLocalDescription(ans);
+      await waitIce(c.pc);
+      sendSignal({ type: 'answer', sdp: c.pc.localDescription });
+    } catch (e) { console.error('call answer failed', e); toast('Could not answer the call'); endCall(true); }
+    return;
+  }
+  if (p.type === 'answer' && c.role === 'caller'){
+    try { await c.pc.setRemoteDescription(new RTCSessionDescription(p.sdp)); } catch (e) {}
+  }
+}
+function endCall(sendBye){
+  var c = ui.call;
+  ui.call = null; ui.incoming = null;
+  if (c){
+    clearTimeout(c.timer);
+    if (sendBye && c.channel){ try { c.channel.send({ type: 'broadcast', event: 'signal', payload: { type: 'bye' } }); } catch (e) {} }
+    if (c.localStream) c.localStream.getTracks().forEach(function(t){ t.stop(); });
+    if (c.pc){ try { c.pc.close(); } catch (e) {} }
+    if (c.channel){ try { sb.removeChannel(c.channel); } catch (e) {} }
+  }
+  renderCall();
 }
 
 /* ---------- overlays ---------- */
@@ -1451,7 +1753,7 @@ async function loadAll(){
     sb.from('swet_profiles').select('id, handle, name, bio, avatar_url, is_private, note, note_at, created_at').limit(500),
     sb.from('swet_follows').select('follower, following, created_at, status').limit(2000),
     sb.from('swet_saved').select('post_id').eq('user_id', me.id).limit(1000),
-    sb.from('swet_messages').select('id, sender, recipient, body, created_at, expires_at').or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000),
+    sb.from('swet_messages').select(MSG_SELECT).or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000),
     sb.from('swet_stories').select('id, author, media_url, text, created_at, expires_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(200),
     sb.from('swet_chats').select('a, b, disappearing').or('a.eq.' + me.id + ',b.eq.' + me.id).limit(200)
   ]);
@@ -1484,6 +1786,7 @@ async function afterLogin(){
   var u = session.user;
   me = await ensureProfile(u);
   await loadAll();
+  subscribeRing();
   buildTabs();
   render();
 }
@@ -1492,7 +1795,7 @@ async function refreshMessages(){
   if (!session || !me || document.hidden) return;
   var r = route();
   if (r.name !== 'messages') return;
-  var res = await sb.from('swet_messages').select('id, sender, recipient, body, created_at, expires_at')
+  var res = await sb.from('swet_messages').select(MSG_SELECT)
     .or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000);
   if (res.error || !res.data) return;
   var fresh = res.data;
@@ -1632,6 +1935,27 @@ document.addEventListener('click', function(e){
     if (act === 'open-story') { openStoryByAuthor(el.getAttribute('data-author')); return; }
     if (act === 'accept-follow'){ respondFollow(el.getAttribute('data-handle'), true); return; }
     if (act === 'decline-follow'){ respondFollow(el.getAttribute('data-handle'), false); return; }
+    if (act === 'call'){ startCall(el.getAttribute('data-handle'), el.getAttribute('data-video') === '1'); return; }
+    if (act === 'voice-record'){ toggleVoiceRecord(); return; }
+    if (act === 'call-end'){ endCall(true); return; }
+    if (act === 'call-mute'){
+      var cM = ui.call;
+      if (cM && cM.localStream){
+        var at = cM.localStream.getAudioTracks()[0];
+        if (at){ at.enabled = !at.enabled; cM.muted = !at.enabled; renderCall(); toast(at.enabled ? 'Microphone on' : 'Microphone muted'); }
+      }
+      return;
+    }
+    if (act === 'call-cam'){
+      var cC = ui.call;
+      if (cC && cC.localStream){
+        var vt = cC.localStream.getVideoTracks()[0];
+        if (vt){ vt.enabled = !vt.enabled; cC.camOff = !vt.enabled; renderCall(); }
+      }
+      return;
+    }
+    if (act === 'call-accept'){ acceptIncoming(); return; }
+    if (act === 'call-decline'){ declineIncoming(); return; }
     if (act === 'toggle-disappear'){
       var dp = profileByHandle(el.getAttribute('data-handle'));
       if (!dp || !me) return;
@@ -1723,7 +2047,7 @@ document.addEventListener('submit', function(e){
     var msgPayload = { sender: me.id, recipient: prof.id, body: text };
     if (isDisappearing(prof.id)) msgPayload.expires_at = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
     sb.from('swet_messages').insert(msgPayload)
-      .select('id, sender, recipient, body, created_at, expires_at').single()
+      .select(MSG_SELECT).single()
       .then(function(r){
         if (r.error){ toast('Could not send: ' + r.error.message); return; }
         state.messages.push(r.data);
@@ -1786,6 +2110,14 @@ document.addEventListener('input', function(e){
 
 document.addEventListener('change', function(e){
   var t = e.target;
+  if (t && t.id === 'chat-image-input' && t.files && t.files[0]){
+    var cf = t.files[0];
+    if (!/^image\//.test(cf.type)){ toast('Pick an image'); t.value = ''; return; }
+    if (cf.size > 5 * 1024 * 1024){ toast('Pick an image under 5 MB'); t.value = ''; return; }
+    sendAttachmentMessage('image', cf);
+    t.value = '';
+    return;
+  }
   if (t && t.id === 'story-input' && t.files && t.files[0]){
     var sf = t.files[0];
     if (!/^image\//.test(sf.type)){ toast('Pick an image for your story'); return; }
