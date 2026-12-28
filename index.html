@@ -1979,6 +1979,7 @@ async function loadAll(){
   if (me){ for (var pi = 0; pi < profiles.length; pi++) if (profiles[pi].id === me.id) me = profiles[pi]; }
   state.follows = follows;
   state.savedIds = new Set(saved.map(function(s){ return s.post_id; }));
+  lastContentStamp = contentStamp(posts, stories, follows);
   if (results[0].error) toast('Could not load posts');
 }
 async function ensureProfile(user){
@@ -2129,6 +2130,57 @@ async function refreshPeople(){
     }
   }
 }
+
+/* ---------- live content refresh: posts, reels, stories, follows ---------- */
+function contentStamp(posts, stories, follows){
+  return JSON.stringify([
+    posts.length,
+    posts.map(function(p){ return [p.id, (p.likes || []).length, (p.comments || []).length, p.caption || '', p.image_url || '', p.video_url || '']; }),
+    stories.map(function(s){ return s.id; }),
+    follows.map(function(f){ return [f.follower, f.following, f.status || '']; })
+  ]);
+}
+var lastContentStamp = '';
+async function refreshContent(){
+  if (!session || !me || document.hidden) return;
+  var results = await Promise.all([
+    sb.from('swet_posts').select(POST_SELECT).order('created_at', { ascending: false }).limit(200),
+    sb.from('swet_stories').select('id, author, media_url, text, created_at, expires_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(200),
+    sb.from('swet_follows').select('follower, following, created_at, status').limit(2000)
+  ]);
+  if (results[0].error) return;
+  var posts = results[0].data || [], stories = results[1].data || [], follows = results[2].data || [];
+  var stamp = contentStamp(posts, stories, follows);
+  if (stamp === lastContentStamp) return;
+  lastContentStamp = stamp;
+  state.posts = posts;
+  state.stories = stories;
+  state.follows = follows;
+  if (ui.story != null || ui.modalPost != null || !state.posts) return;
+  var r = route();
+  if (r.name === 'explore'){
+    var qEl = document.getElementById('q');
+    var resEl = document.getElementById('explore-results');
+    if (qEl && document.activeElement === qEl && resEl){ resEl.innerHTML = exploreResults(); return; }
+  }
+  var ae = document.activeElement;
+  var typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && ae.id !== 'q';
+  if (typing || (r.name === 'profile' && ui.editing)){ ui.pendingContent = true; return; }
+  if (r.name === 'home' || r.name === 'explore' || r.name === 'reels' || r.name === 'profile' || r.name === 'activity'){
+    if (r.name === 'reels') render({ keepScroll: false });
+    else render();
+  }
+}
+document.addEventListener('focusout', function(){
+  if (!ui.pendingContent) return;
+  setTimeout(function(){
+    var ae = document.activeElement;
+    if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return;
+    ui.pendingContent = false;
+    var r = route();
+    if (r.name === 'home' || r.name === 'explore' || r.name === 'reels' || r.name === 'profile' || r.name === 'activity') render();
+  }, 50);
+});
 
 /* =========================================================
    Router + render
@@ -2543,6 +2595,7 @@ async function boot(){
   }
   setInterval(refreshMessages, 3000);
   setInterval(refreshPeople, 10000);
+  setInterval(refreshContent, 12000);
   if ('serviceWorker' in navigator){ navigator.serviceWorker.getRegistration().then(function(r){ if (r && r.update) r.update().catch(function(){}); }).catch(function(){}); }
   sb.auth.onAuthStateChange(function(evt, sess){
     if (evt === 'SIGNED_OUT'){
