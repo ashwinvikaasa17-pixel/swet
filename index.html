@@ -485,6 +485,13 @@ a.stat:hover span{text-decoration:underline}
 .song-play{width:38px;height:38px;border-radius:50%;border:0;background:var(--chip);color:var(--text);display:grid;place-items:center;flex:0 0 auto}
 .song-play svg{width:16px;height:16px}
 .song-foot{display:flex;justify-content:center;padding:0 0 16px}
+
+/* ---------- search engine ---------- */
+.searchbar{position:relative}
+.search-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:50%;background:var(--chip);color:var(--muted);display:none;place-items:center;padding:0}
+.search-clear svg{width:14px;height:14px}
+.tag-row{display:flex;gap:8px;flex-wrap:wrap;padding:2px 14px 10px}
+.sec-label .linklike{margin-left:8px;text-transform:none;letter-spacing:0;font-size:11.5px}
 </style>
 </head>
 <body>
@@ -567,7 +574,7 @@ var MSG_SELECT = 'id, sender, recipient, body, created_at, expires_at, image_url
 var GMSG_SELECT = 'id, group_id, sender, body, image_url, audio_url, created_at, edited_at, deleted_at';
 
 var ui = {
-  q: '', tag: 'all', profileTab: 'posts', editing: false,
+  q: '', tag: 'all', profileTab: 'posts', editing: false, search: null, searchLoading: false,
   draft: null, modalPost: null, story: null, storyTimer: null,
   lastRoute: null, authMode: 'signin', authError: '', busy: false, publishing: false, loading: false, installPrompt: null
 };
@@ -986,46 +993,159 @@ function acctRows(list){
       '<span class="muted" style="font-size:12px">' + (foll ? 'Following' : (pend ? 'Requested' : 'View')) + '</span></a>';
   }).join('');
 }
+function recentSearches(){
+  try { var a = JSON.parse(localStorage.getItem('swet.recent') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function saveRecentSearches(list){
+  try { localStorage.setItem('swet.recent', JSON.stringify(list.slice(0, 8))); } catch (e) {}
+}
+function addRecentSearch(q){
+  q = (q || '').trim(); if (!q) return;
+  var list = recentSearches().filter(function(x){ return x.toLowerCase() !== q.toLowerCase(); });
+  list.unshift(q);
+  saveRecentSearches(list);
+}
+function searchLocalMatches(q){
+  var lq = q.toLowerCase();
+  var accounts = (state.profiles || []).filter(function(u){
+    if (me && u.id === me.id) return false;
+    if (isBlockedWith(u.id)) return false;
+    return u.handle.toLowerCase().indexOf(lq) !== -1 || (u.name || '').toLowerCase().indexOf(lq) !== -1 || (u.bio || '').toLowerCase().indexOf(lq) !== -1;
+  });
+  var posts = (state.posts || []).filter(function(p){
+    if (p.author && isBlockedWith(p.author.id)) return false;
+    var hay = ((p.caption || '') + ' ' + (p.location || '') + ' ' + (p.author ? p.author.handle + ' ' + p.author.name : '') + ' ' + (p.song || ''));
+    return hay.toLowerCase().indexOf(lq) !== -1;
+  }).sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
+  return { accounts: accounts, posts: posts };
+}
+var searchTimer = null;
+function scheduleSearch(){
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(runSearch, 260);
+}
+async function runSearch(){
+  var q = ui.q.trim();
+  if (!q){ ui.search = null; var el0 = document.getElementById('explore-results'); if (el0) el0.innerHTML = exploreResults(); return; }
+  var clean = q.replace(/[,()%_\"\\*]/g, ' ').replace(/\s+/g, ' ').trim();
+  var out = { q: q, accounts: [], posts: [], reels: [], songs: [], hashtags: [], loading: true };
+  ui.search = out;
+  if (clean){
+    try {
+      var like = '%' + clean + '%';
+      var pr = await sb.from('swet_profiles').select('id, handle, name, bio, avatar_url, is_private')
+        .or('handle.ilike.' + like + ',name.ilike.' + like + ',bio.ilike.' + like).limit(30);
+      (pr.data || []).forEach(function(r){ var local = profileById(r.id); out.accounts.push(local || r); });
+      var po = await sb.from('swet_posts').select(POST_SELECT)
+        .or('caption.ilike.' + like + ',location.ilike.' + like).order('created_at', { ascending: false }).limit(40);
+      (po.data || []).forEach(function(p){ if (p.video_url) out.reels.push(p); else out.posts.push(p); });
+    } catch (e) {}
+  }
+  var local = searchLocalMatches(q);
+  var seenA = {};
+  out.accounts.forEach(function(a){ seenA[a.id] = true; });
+  local.accounts.forEach(function(a){ if (!seenA[a.id]){ seenA[a.id] = true; out.accounts.push(a); } });
+  var seenP = {};
+  out.posts.concat(out.reels).forEach(function(p){ seenP[p.id] = true; });
+  local.posts.forEach(function(p){ if (!seenP[p.id]){ seenP[p.id] = true; if (p.video_url) out.reels.push(p); else out.posts.push(p); } });
+  out.posts = out.posts.filter(function(p){ return !(p.author && isBlockedWith(p.author.id)); });
+  out.reels = out.reels.filter(function(p){ return !(p.author && isBlockedWith(p.author.id)); });
+  out.accounts = out.accounts.filter(function(a){ return !isBlockedWith(a.id); });
+  var lq = q.toLowerCase();
+  var tags = {};
+  (state.posts || []).concat(out.posts, out.reels).forEach(function(p){
+    (String(p.caption || '').match(/#[A-Za-z0-9_]+/g) || []).forEach(function(t){
+      var k = t.slice(1).toLowerCase();
+      if (('#' + k).indexOf(lq) === 0 || ('#' + k).indexOf(lq) !== -1) tags[k] = (tags[k] || 0) + 1;
+    });
+  });
+  var tagList = Object.keys(tags).sort(function(a, b){ return tags[b] - tags[a]; }).slice(0, 10);
+  if (q.charAt(0) === '#'){
+    var only = q.slice(1).toLowerCase().replace(/[^a-z0-9_]/g, '');
+    if (only && tagList.indexOf(only) === -1) tagList.unshift(only);
+  }
+  out.hashtags = tagList;
+  out.songs = SONGS.filter(function(sg){ return (sg.name + ' ' + (sg.mood || '')).toLowerCase().indexOf(lq) !== -1; });
+  out.loading = false;
+  var el = document.getElementById('explore-results');
+  if (el) el.innerHTML = exploreResults();
+}
 function exploreResults(){
-  var q = ui.q.trim().toLowerCase();
-  var posts = state.posts.slice().sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
+  var q = ui.q.trim();
+  var html = '';
+  if (q){
+    var s = (ui.search && ui.search.q === q) ? ui.search : null;
+    var local = searchLocalMatches(q);
+    var accounts = s ? s.accounts : local.accounts;
+    var posts = s ? s.posts : local.posts.filter(function(p){ return !p.video_url; });
+    var reels = s ? s.reels : local.posts.filter(function(p){ return !!p.video_url; });
+    var songs = s ? s.songs : SONGS.filter(function(sg){ return (sg.name + ' ' + (sg.mood || '')).toLowerCase().indexOf(q.toLowerCase()) !== -1; });
+    var hashtags = s ? s.hashtags : [];
+    var loading = s && s.loading;
+    if (hashtags.length){
+      html += '<div class="sec-label">Hashtags</div><div class="tag-row">' + hashtags.map(function(t){
+        return '<button class="chip" type="button" data-act="search-tag" data-tag="' + esc(t) + '">#' + esc(t) + '</button>';
+      }).join('') + '</div>';
+    }
+    if (songs.length){
+      html += '<div class="sec-label">Music</div>' + songs.map(function(sg){
+        return '<div class="song-item"><button class="song-main" type="button" data-act="use-song" data-song="' + sg.id + '"><span class="song-disc">' + icon('music') + '</span><span class="song-name"><b>' + esc(sg.name) + '</b><span>' + esc(sg.mood || '') + '</span></span></button>' +
+          '<button class="song-play" type="button" data-act="preview-song" data-song="' + sg.id + '" aria-label="Preview ' + esc(sg.name) + '">' + icon('play') + '</button></div>';
+      }).join('');
+    }
+    if (accounts.length){
+      html += '<div class="sec-label">Accounts (' + accounts.length + ')</div><div class="acct-list">' + acctRows(accounts) + '</div>';
+    }
+    if (reels.length){
+      html += '<div class="sec-label">Reels (' + reels.length + ')</div><div class="grid">' + reels.map(tileHtml).join('') + '</div>';
+    }
+    if (posts.length){
+      html += '<div class="sec-label">Posts (' + posts.length + ')</div><div class="grid">' + posts.map(tileHtml).join('') + '</div>';
+    }
+    if (!accounts.length && !posts.length && !reels.length && !songs.length && !hashtags.length){
+      html = '<div class="empty"><b>' + (loading ? 'Searching…' : 'No results for \u201c' + esc(q) + '\u201d') + '</b>' + (loading ? '' : 'Try a name, username, caption, #hashtag or song.') + '</div>';
+    }
+    return html;
+  }
+  var posts2 = state.posts.slice().sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
   if (ui.tag !== 'all'){
     var re = new RegExp('#' + ui.tag + '\\b', 'i');
-    posts = posts.filter(function(p){ return re.test(p.caption || ''); });
+    posts2 = posts2.filter(function(p){ return re.test(p.caption || ''); });
   }
-  if (q){
-    posts = posts.filter(function(p){
-      var hay = (p.caption || '') + ' ' + (p.author ? p.author.handle + ' ' + p.author.name : '') + ' ' + (p.location || '');
-      return hay.toLowerCase().indexOf(q) !== -1;
-    });
+  posts2 = posts2.filter(function(p){ return !(p.author && isBlockedWith(p.author.id)); });
+  var recent = recentSearches();
+  if (recent.length){
+    html += '<div class="sec-label">Recent searches <button class="linklike" type="button" data-act="clear-recent">Clear</button></div><div class="tag-row">' +
+      recent.map(function(t){ return '<button class="chip" type="button" data-act="search-recent" data-q="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</div>';
   }
-  var html = '';
-  posts = posts.filter(function(p){ return !(p.author && isBlockedWith(p.author.id)); });
-  var accounts = (state.profiles || []).filter(function(u){ return (!me || u.id !== me.id) && !isBlockedWith(u.id); });
-  if (q){
-    accounts = accounts.filter(function(u){
-      return u.handle.toLowerCase().indexOf(q) !== -1 || (u.name || '').toLowerCase().indexOf(q) !== -1;
-    });
+  var tags2 = allTags();
+  if (tags2.length){
+    html += '<div class="sec-label">Trending hashtags</div><div class="tag-row">' + tags2.map(function(t){
+      return '<button class="chip" type="button" data-act="search-tag" data-tag="' + esc(t) + '">#' + esc(t) + '</button>';
+    }).join('') + '</div>';
   }
-  accounts.sort(function(a, b){ return a.handle.localeCompare(b.handle); });
-  if (accounts.length){
-    html += '<div class="sec-label">' + (q ? 'Accounts (' + accounts.length + ')' : 'All accounts (' + accounts.length + ')') + '</div>' +
-      '<div class="acct-list">' + acctRows(accounts) + '</div>';
-  } else if (q){
-    html += '<div class="sec-label">Accounts</div><div class="empty" style="padding:18px 12px"><b>No accounts match</b>Try another name or username.</div>';
+  var accounts2 = (state.profiles || []).filter(function(u){ return (!me || u.id !== me.id) && !isBlockedWith(u.id); });
+  accounts2.sort(function(a, b){
+    var fa = isFollowing(a.id) ? 1 : 0, fb = isFollowing(b.id) ? 1 : 0;
+    if (fa !== fb) return fa - fb;
+    return a.handle.localeCompare(b.handle);
+  });
+  if (accounts2.length){
+    html += '<div class="sec-label">All accounts (' + accounts2.length + ')</div><div class="acct-list">' + acctRows(accounts2) + '</div>';
   }
-  if (posts.length){
-    html += '<div class="sec-label">' + (q ? posts.length + ' result' + (posts.length === 1 ? '' : 's') : 'Explore') + '</div>' +
-      '<div class="grid">' + posts.map(tileHtml).join('') + '</div>';
-  } else if (!q){
+  if (posts2.length){
+    html += '<div class="sec-label">Explore</div><div class="grid">' + posts2.map(tileHtml).join('') + '</div>';
+  } else {
     html += '<div class="empty"><b>No posts yet</b>Posts will appear here as people share them.</div>';
   }
   return html;
 }
 function viewExplore(){
   return '<div class="explore-top"><div class="searchbar">' + icon('search') +
-      '<input id="q" type="search" placeholder="Search posts, tags or people" aria-label="Search posts, tags or people" value="' + esc(ui.q) + '" autocomplete="off"></div></div>' +
-    '<div class="chips" id="chips" aria-label="Filter by tag">' + chipsHtml() + '</div>' +
+      '<input id="q" type="search" placeholder="Search people, posts, #tags, music" aria-label="Search people, posts, hashtags and music" value="' + esc(ui.q) + '" autocomplete="off">' +
+      '<button class="search-clear" type="button" data-act="clear-search" aria-label="Clear search" style="' + (ui.q ? 'display:grid' : '') + '">' + icon('close') + '</button>' +
+    '</div></div>' +
+    '<div class="chips" id="chips" style="' + (ui.q ? 'display:none' : '') + '" aria-label="Filter by tag">' + chipsHtml() + '</div>' +
     '<div id="explore-results">' + exploreResults() + '</div>';
 }
 
@@ -3385,6 +3505,11 @@ document.addEventListener('click', function(e){
   if (el){
     var act = el.getAttribute('data-act');
     var postId = el.getAttribute('data-post');
+    if (act === 'clear-search'){ ui.q = ''; ui.search = null; render(); var inp = document.getElementById('q'); if (inp) inp.focus(); return; }
+    if (act === 'search-recent'){ ui.q = el.getAttribute('data-q') || ''; ui.search = null; addRecentSearch(ui.q); render(); runSearch(); return; }
+    if (act === 'search-tag'){ var tg = el.getAttribute('data-tag') || ''; ui.q = '#' + tg; ui.search = null; addRecentSearch(ui.q); render(); runSearch(); return; }
+    if (act === 'clear-recent'){ saveRecentSearches([]); render(); return; }
+    if (act === 'use-song'){ if (!ui.draft) ui.draft = newDraft(); ui.draft.song = el.getAttribute('data-song') || ''; location.hash = '#/create'; render(); toast('Music added — finish your post'); return; }
     if (act === 'open-song-picker'){ openSongPicker(el.getAttribute('data-kind') || 'post'); return; }
     if (act === 'preview-song'){ var psId = el.getAttribute('data-song'); if (currentSong.id === psId) stopSong(); else playSong(psId); return; }
     if (act === 'stop-song'){ stopSong(); return; }
@@ -3639,8 +3764,14 @@ document.addEventListener('input', function(e){
   if (!t) return;
   if (t.id === 'q'){
     ui.q = t.value;
+    ui.search = null;
     var res = document.getElementById('explore-results');
     if (res) res.innerHTML = exploreResults();
+    var chips = document.getElementById('chips');
+    if (chips) chips.style.display = ui.q.trim() ? 'none' : '';
+    var clr = document.querySelector('.search-clear');
+    if (clr) clr.style.display = ui.q.trim() ? 'grid' : 'none';
+    scheduleSearch();
     return;
   }
   if (t.id === 'edit-zoom'){
@@ -3717,6 +3848,11 @@ document.addEventListener('change', function(e){
 });
 
 document.addEventListener('keydown', function(e){
+  if (e.key === 'Enter' && e.target && e.target.id === 'q'){
+    addRecentSearch(ui.q);
+    runSearch();
+    return;
+  }
   if (e.key === 'Escape'){
     if (ui.edit){ editCancel(); return; }
     if (ui.story != null || ui.modalPost != null) closeOverlay();
@@ -3891,11 +4027,10 @@ async function deleteStory(id){
 }
 
 /* ---------- update announcement for everyone who already has the app ---------- */
-var APP_VERSION = 'swet-2026-12-29-v13';
+var APP_VERSION = 'swet-2026-12-29-v14';
 var WHATS_NEW = [
-  'Music — add a song to any post, reel or story: tap Add music, preview the track and pick it.',
-  'All 8 built-in songs work on posts, reels and stories; tap the song chip on a post or reel to play or pause it.',
-  'Stories with music start playing when you open them.'
+  'Search — the Explore tab now searches everything at once: people (name, username, bio), posts, reels, #hashtags and music.',
+  'Recent searches are saved, trending hashtags show on the Explore page, and a song from search can be added to a post in one tap.'
 ];
 function maybeShowWhatsNew(force){
   if (!me) return;
