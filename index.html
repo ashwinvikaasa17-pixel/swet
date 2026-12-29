@@ -430,6 +430,37 @@ a.stat:hover span{text-decoration:underline}
 .pe-zoom{display:flex;align-items:center;gap:10px;font-size:12px;color:rgba(255,255,255,.8);padding:0 6px}
 .pe-zoom input{flex:1;accent-color:#4da3ff}
 .pe-hint{margin:0;text-align:center;font-size:11.5px;color:rgba(255,255,255,.6)}
+
+/* ---------- chat themes ---------- */
+.chat{background:var(--bg);min-height:calc(100dvh - 76px)}
+.chat.theme-midnight{--bg:#0f1422;--chip:#222c44;--text:#eef2fb;--muted:#98a2ba;--line:rgba(255,255,255,.12);--glass:rgba(15,20,34,.9)}
+.chat.theme-midnight .msg.mine .bubble{background:#2f6fed;color:#fff}
+.chat.theme-midnight .chat-form input{background:#141c30}
+.chat.theme-ocean{--bg:#e7f3fb;--chip:#ffffff;--text:#0e2a3a;--muted:#6b8aa0;--line:#d4e7f4}
+.chat.theme-ocean .msg.mine .bubble{background:#0a66c2;color:#fff}
+.chat.theme-rose{--bg:#fdeef4;--chip:#ffffff;--text:#3a1226;--muted:#a06a83;--line:#f4d6e3}
+.chat.theme-rose .msg.mine .bubble{background:#e75480;color:#fff}
+.chat.theme-mint{--bg:#e9f8ef;--chip:#ffffff;--text:#0f2e1f;--muted:#6a9a80;--line:#cdebd8}
+.chat.theme-mint .msg.mine .bubble{background:#1f8a5b;color:#fff}
+.chat.theme-sunset{--bg:#fff2e5;--chip:#ffffff;--text:#3b1c0b;--muted:#a8795a;--line:#f6dcc4}
+.chat.theme-sunset .msg.mine .bubble{background:#e2622a;color:#fff}
+.chat.theme-violet{--bg:#f1edfe;--chip:#ffffff;--text:#241a4d;--muted:#8578b5;--line:#dfd7fa}
+.chat.theme-violet .msg.mine .bubble{background:#6a4ce0;color:#fff}
+.chat.theme-coffee{--bg:#241a12;--chip:#3a2b1e;--text:#f3e9df;--muted:#b79c86;--line:rgba(255,255,255,.1)}
+.chat.theme-coffee .msg.mine .bubble{background:#b57945;color:#fff}
+.chat.theme-coffee .chat-form input{background:#2f2218}
+.theme-list{display:flex;flex-direction:column;padding:8px 14px 24px;gap:6px}
+.theme-row{display:flex;align-items:center;gap:12px;padding:10px 8px;border:0;background:none;color:var(--text);font-size:14px;text-align:left;border-radius:10px}
+.theme-row b{margin-left:auto;color:var(--accent)}
+.theme-swatch{width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid var(--line);flex:0 0 auto}
+.swatch-midnight{background:linear-gradient(135deg,#0f1422,#222c44)}
+.swatch-ocean{background:linear-gradient(135deg,#cfe8fa,#0a66c2)}
+.swatch-rose{background:linear-gradient(135deg,#ffe0ec,#e75480)}
+.swatch-mint{background:linear-gradient(135deg,#d3f2e0,#1f8a5b)}
+.swatch-sunset{background:linear-gradient(135deg,#ffe0c4,#e2622a)}
+.swatch-violet{background:linear-gradient(135deg,#e4dcff,#6a4ce0)}
+.swatch-coffee{background:linear-gradient(135deg,#3a2b1e,#b57945)}
+.sheet.theme-sheet{height:auto;max-height:82vh}
 </style>
 </head>
 <body>
@@ -638,6 +669,7 @@ function icon(name, filled){
   else if (name === 'video') body = '<path d="M21.5 7.6 15 12l6.5 4.4V7.6z"/><rect x="2.5" y="5.5" width="12.5" height="13" rx="3"/>';
   else if (name === 'mic') body = '<rect x="9" y="2.3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>';
   else if (name === 'image') body = '<rect x="3.2" y="4.5" width="17.6" height="15" rx="3.5"/><circle cx="8.8" cy="9.8" r="1.6"/><path d="m4.5 17.5 4.8-4.6 3.6 3.4 2.6-2.3 4 3.5"/>';
+  else if (name === 'theme') body = '<path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.1 0 1.8-.7 1.8-1.6 0-.5-.2-.8-.4-1.1-.2-.3-.4-.6-.4-1 0-.9.7-1.6 1.6-1.6h1.7A4.5 4.5 0 0 0 20.8 11c0-4.3-4-7.8-8.8-7.8z"/><circle cx="7.6" cy="11" r="1.1" fill="currentColor"/><circle cx="10.4" cy="7.3" r="1.1" fill="currentColor"/><circle cx="14.2" cy="7.6" r="1.1" fill="currentColor"/>';
   else if (name === 'gear') body = '<circle cx="12" cy="12" r="3.1"/><path d="M19.4 13.6a7.6 7.6 0 0 0 0-3.2l2-1.5-2-3.4-2.3 1a7.6 7.6 0 0 0-2.7-1.6L14 2.4h-4l-.4 2.5a7.6 7.6 0 0 0-2.7 1.6l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3.2l-2 1.5 2 3.4 2.3-1a7.6 7.6 0 0 0 2.7 1.6l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.7-1.6l2.3 1 2-3.4z"/>';
   else if (name === 'more') body = '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>';
   return '<svg viewBox="0 0 24 24" fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
@@ -694,6 +726,56 @@ function upsertChat(a, b, val){
   var row = null;
   for (var i = 0; i < state.chats.length; i++) if (pairKey(state.chats[i].a, state.chats[i].b) === k) row = state.chats[i];
   if (row) row.disappearing = val; else state.chats.push({ a: a, b: b, disappearing: val });
+}
+var CHAT_THEMES = [
+  { id: '', name: 'Default' },
+  { id: 'midnight', name: 'Midnight' },
+  { id: 'ocean', name: 'Ocean' },
+  { id: 'rose', name: 'Rose' },
+  { id: 'mint', name: 'Mint' },
+  { id: 'sunset', name: 'Sunset' },
+  { id: 'violet', name: 'Violet' },
+  { id: 'coffee', name: 'Coffee' }
+];
+function chatThemeRow(otherId){
+  if (!me) return null;
+  var k = pairKey(me.id, otherId);
+  for (var i = 0; i < (state.chats || []).length; i++) if (pairKey(state.chats[i].a, state.chats[i].b) === k) return state.chats[i];
+  return null;
+}
+function chatTheme(otherId){ var r = chatThemeRow(otherId); return r && r.theme ? r.theme : ''; }
+function groupTheme(gid){ var g = groupById(gid); return g && g.theme ? g.theme : ''; }
+function openThemePicker(kind, key, current){
+  ui.msgMenu = null;
+  var ov = document.getElementById('overlay');
+  ov.className = 'overlay backdrop';
+  ov.hidden = false;
+  var items = CHAT_THEMES.map(function(t){
+    return '<button class="theme-row" type="button" data-act="pick-theme-' + kind + '" data-key="' + esc(key) + '" data-theme="' + esc(t.id) + '">' +
+      '<span class="theme-swatch' + (t.id ? ' swatch-' + t.id : '') + '"></span><span>' + esc(t.name) + '</span>' +
+      (t.id === (current || '') ? '<b>✓</b>' : '') + '</button>';
+  }).join('');
+  ov.innerHTML = '<div class="sheet theme-sheet" role="dialog" aria-modal="true">' +
+    '<div class="sheet-head"><button class="icon-btn" type="button" data-act="close-overlay" aria-label="Close">' + icon('close') + '</button><h2 class="sheet-title">Chat theme</h2></div>' +
+    '<div class="theme-list">' + items + '</div></div>';
+  document.body.classList.add('no-scroll');
+}
+async function setChatTheme(handle, theme){
+  var prof = profileByHandle(handle); if (!prof || !me) return;
+  var a = me.id < prof.id ? me.id : prof.id, b = me.id < prof.id ? prof.id : me.id;
+  var row = chatThemeRow(prof.id);
+  var dis = isDisappearing(prof.id);
+  if (row) row.theme = theme; else { state.chats = state.chats || []; state.chats.push({ a: a, b: b, disappearing: false, theme: theme }); }
+  closeOverlay(); render();
+  var r = await sb.from('swet_chats').upsert({ a: a, b: b, disappearing: dis, theme: theme }, { onConflict: 'a,b' });
+  if (r.error) toast('Could not save theme');
+}
+async function setGroupTheme(gid, theme){
+  var g = groupById(gid); if (!g) return;
+  g.theme = theme;
+  closeOverlay(); render();
+  var r = await sb.from('swet_groups').update({ theme: theme }).eq('id', gid);
+  if (r.error) toast('Could not save theme');
 }
 function sortedComments(p){
   return (p.comments || []).slice().sort(function(a, b){ return new Date(a.created_at) - new Date(b.created_at); });
@@ -1316,13 +1398,15 @@ function viewChat(handle){
         '<span><b>' + esc(prof.name || prof.handle) + '</b><span class="handle">@' + esc(prof.handle) + '</span></span></a></div>' +
       '<div class="empty"><b>This conversation is blocked</b>Unblock the account on their profile to message again.</div></div>';
   }
-  return '<div class="chat">' +
+  var th = chatTheme(prof.id);
+  return '<div class="chat' + (th ? ' theme-' + th : '') + '">' +
     '<div class="chat-head">' +
       '<a class="icon-btn" href="#/messages" aria-label="Back to messages">' + icon('back') + '</a>' +
       '<a class="chat-who" href="#/profile/' + esc(prof.handle) + '">' + avatar(prof.handle, prof.name || prof.handle, 34, prof.avatar_url) +
         '<span><b>' + esc(prof.name || prof.handle) + '</b><span class="handle">@' + esc(prof.handle) + '</span></span></a>' +
       '<button class="icon-btn" type="button" data-act="call" data-handle="' + esc(prof.handle) + '" data-video="0" aria-label="Voice call">' + icon('phone') + '</button>' +
       '<button class="icon-btn" type="button" data-act="call" data-handle="' + esc(prof.handle) + '" data-video="1" aria-label="Video call">' + icon('video') + '</button>' +
+      '<button class="icon-btn" type="button" data-act="chat-theme" data-handle="' + esc(prof.handle) + '" aria-label="Chat theme">' + icon('theme') + '</button>' +
       '<button class="chat-disappear' + (isDisappearing(prof.id) ? ' on' : '') + '" type="button" data-act="toggle-disappear" data-handle="' + esc(prof.handle) + '" aria-pressed="' + isDisappearing(prof.id) + '">' + (isDisappearing(prof.id) ? 'Vanish: on' : 'Vanish: off') + '</button>' +
     '</div>' +
     (isDisappearing(prof.id) ? '<p class="disappear-note">Disappearing messages are on — new messages vanish 24 hours after sending.</p>' : '') +
@@ -1398,11 +1482,13 @@ function groupMessagesHtml(gid){
 function viewGroup(gid){
   var g = groupById(gid);
   if (!g){ setTimeout(refreshGroups, 100); return '<div class="page-head"><h1 class="page-title">Group</h1></div><div class="empty"><b>Loading group…</b>If you were just added it will appear in a moment.</div>'; }
-  return '<div class="chat">' +
+  var gth = g.theme || '';
+  return '<div class="chat' + (gth ? ' theme-' + gth : '') + '">' +
     '<div class="chat-head">' +
       '<a class="icon-btn" href="#/messages" aria-label="Back to messages">' + icon('back') + '</a>' +
       '<span class="chat-who">' + avatar(g.name || 'Group', (g.name || 'G').slice(0, 1).toUpperCase(), 34, '') +
         '<span><b>' + esc(g.name || 'Group') + '</b><span class="handle">' + esc(groupMemberNames(gid, 8)) + '</span></span></span>' +
+      '<button class="icon-btn" type="button" data-act="group-theme" data-group="' + esc(gid) + '" aria-label="Chat theme">' + icon('theme') + '</button>' +
       '<button class="chat-disappear" type="button" data-act="leave-group" data-group="' + esc(gid) + '">Leave</button>' +
     '</div>' +
     '<div class="chat-messages" id="group-messages">' + groupMessagesHtml(gid) + '</div>' +
@@ -2524,7 +2610,7 @@ async function loadAll(){
     sb.from('swet_saved').select('post_id').eq('user_id', me.id).limit(1000),
     sb.from('swet_messages').select(MSG_SELECT).or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000),
     sb.from('swet_stories').select('id, author, media_url, text, created_at, expires_at, audience').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(200),
-    sb.from('swet_chats').select('a, b, disappearing').or('a.eq.' + me.id + ',b.eq.' + me.id).limit(200),
+    sb.from('swet_chats').select('a, b, disappearing, theme').or('a.eq.' + me.id + ',b.eq.' + me.id).limit(200),
     sb.from('swet_blocks').select('blocker, blocked').limit(2000),
     sb.from('swet_close_friends').select('owner, friend').limit(2000),
     sb.from('swet_message_hidden').select('message_id').eq('user_id', me.id).limit(2000),
@@ -2546,7 +2632,7 @@ async function loadAll(){
   state.groups = []; state.groupMembers = []; state.groupMessages = []; state.groupReads = []; state.groupHiddenIds = new Set();
   if (myGids.length){
     var g2 = await Promise.all([
-      sb.from('swet_groups').select('id, name, created_by, created_at').in('id', myGids).limit(200),
+      sb.from('swet_groups').select('id, name, created_by, created_at, theme').in('id', myGids).limit(200),
       sb.from('swet_group_members').select('group_id, user_id').in('group_id', myGids).limit(2000),
       sb.from('swet_group_messages').select(GMSG_SELECT).in('group_id', myGids).order('created_at', { ascending: true }).limit(2000),
       sb.from('swet_group_reads').select('group_id, user_id, last_read_at').in('group_id', myGids).limit(2000),
@@ -2905,6 +2991,16 @@ async function refreshPeople(){
       if (rb.name === 'home' || rb.name === 'explore' || rb.name === 'messages' || rb.name === 'profile' || rb.name === 'settings') render();
     }
   }
+  var thres = await sb.from('swet_chats').select('a, b, disappearing, theme').or('a.eq.' + me.id + ',b.eq.' + me.id).limit(200);
+  if (!thres.error && thres.data){
+    var thOld = JSON.stringify((state.chats || []).map(function(c){ return [pairKey(c.a, c.b), !!c.disappearing, c.theme || '']; }).sort());
+    var thNew = JSON.stringify(thres.data.map(function(c){ return [pairKey(c.a, c.b), !!c.disappearing, c.theme || '']; }).sort());
+    if (thOld !== thNew){
+      state.chats = thres.data;
+      var rt = route();
+      if (rt.name === 'messages' || rt.name === 'group') render();
+    }
+  }
   var cfres = await sb.from('swet_close_friends').select('owner, friend').limit(2000);
   if (!cfres.error && cfres.data){
     var cstr = JSON.stringify(cfres.data.map(function(c){ return [c.owner, c.friend]; }));
@@ -2931,7 +3027,7 @@ async function refreshGroups(){
   }
   if (newIds.length){
     var g2 = await Promise.all([
-      sb.from('swet_groups').select('id, name, created_by, created_at').in('id', newIds).limit(200),
+      sb.from('swet_groups').select('id, name, created_by, created_at, theme').in('id', newIds).limit(200),
       sb.from('swet_group_members').select('group_id, user_id').in('group_id', newIds).limit(2000),
       sb.from('swet_group_messages').select(GMSG_SELECT).in('group_id', newIds).order('created_at', { ascending: true }).limit(2000),
       sb.from('swet_group_reads').select('group_id, user_id, last_read_at').in('group_id', newIds).limit(2000)
@@ -3120,6 +3216,10 @@ document.addEventListener('click', function(e){
   if (el){
     var act = el.getAttribute('data-act');
     var postId = el.getAttribute('data-post');
+    if (act === 'chat-theme'){ var thProf = profileByHandle(el.getAttribute('data-handle')); if (thProf) openThemePicker('dm', thProf.handle, chatTheme(thProf.id)); return; }
+    if (act === 'group-theme'){ var thGid = el.getAttribute('data-group'); openThemePicker('group', thGid, groupTheme(thGid)); return; }
+    if (act === 'pick-theme-dm'){ setChatTheme(el.getAttribute('data-key'), el.getAttribute('data-theme')); return; }
+    if (act === 'pick-theme-group'){ setGroupTheme(el.getAttribute('data-key'), el.getAttribute('data-theme')); return; }
     if (act === 'edit-rotate'){ if (ui.edit){ ui.edit.rot = (ui.edit.rot + 90) % 360; ui.edit.panX = 0; ui.edit.panY = 0; editPreview(); } return; }
     if (act === 'edit-flip'){ if (ui.edit){ ui.edit.flip = !ui.edit.flip; editPreview(); } return; }
     if (act === 'edit-filter'){ if (ui.edit){ var fi = PHOTO_FILTERS.indexOf(ui.edit.filter); ui.edit.filter = PHOTO_FILTERS[(fi + 1) % PHOTO_FILTERS.length]; showEditor(); } return; }
@@ -3603,12 +3703,11 @@ async function deleteStory(id){
 }
 
 /* ---------- update announcement for everyone who already has the app ---------- */
-var APP_VERSION = 'swet-2026-12-29-v10';
+var APP_VERSION = 'swet-2026-12-29-v11';
 var WHATS_NEW = [
-  'Photo editor — before posting or posting a story: rotate, flip, zoom, drag to reposition, pick a filter and crop to 4:5, 1:1 or 9:16.',
-  'Photos are saved at the right size for where they go: posts 1080×1350 (or 1080×1080) and stories 1080×1920.',
-  'Photo quality and fit fixes for posts, stories and chat.',
-  'All of yesterday evening\'s features are checked again: messages, groups, settings, close friends, blocking, sharing and calls.'
+  'Chat themes — tap the palette icon in any chat or group and pick a colour (Midnight, Ocean, Rose, Mint, Sunset, Violet, Coffee).',
+  'The theme shows for both people in the chat.',
+  'Photo editor, photo sizes and everything else stay as they are.'
 ];
 function maybeShowWhatsNew(force){
   if (!me) return;
