@@ -378,6 +378,44 @@ a.stat:hover span{text-decoration:underline}
 /* ---------- incoming call pulse ---------- */
 .call-avatar.ring-pulse{animation:callpulse 1.2s ease-in-out infinite}
 @keyframes callpulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(255,255,255,.25)}50%{transform:scale(1.05);box-shadow:0 0 0 14px rgba(255,255,255,0)}}
+
+/* ---------- v9: message actions, menu, typing ---------- */
+.msg{flex-wrap:wrap}
+.msg-meta{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+.msg-meta .msg-time{padding-bottom:0}
+.msg-more{border:0;background:none;color:var(--muted);padding:3px;display:grid;place-items:center;border-radius:50%}
+.msg-more svg{width:16px;height:16px}
+.msg-menu{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;padding:2px 0 4px}
+.msg.mine .msg-menu{justify-content:flex-end}
+.msg-menu button{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:999px;padding:5px 10px;font-size:11.5px}
+.msg-who{font-size:10.5px;color:var(--muted);align-self:flex-end;padding-bottom:2px}
+.bubble-text.unsent{font-style:italic;color:var(--muted)}
+.typing-line{display:none;padding:2px 16px 4px;font-size:11.5px;color:var(--muted)}
+
+/* ---------- v9: settings ---------- */
+.settings{padding:4px 14px 28px;display:flex;flex-direction:column;gap:12px}
+.set-card{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.set-card h3{margin:0;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:650}
+.set-card p{margin:0;font-size:13px}
+.set-line{display:flex;align-items:center;gap:10px}
+.set-person{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.set-person .who{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.set-person .handle{font-size:11.5px;color:var(--muted)}
+.set-ok{color:#1db954;font-weight:600}
+.set-row{display:flex;align-items:center;gap:12px;font-size:13px}
+.set-row input[type="range"]{flex:1;accent-color:var(--accent)}
+.set-label{font-size:12px;color:var(--muted)}
+#cf-add{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font-size:14px}
+.linklike{border:0;background:none;color:var(--accent);font:inherit;padding:0;text-decoration:underline}
+.btn.small{padding:7px 12px;font-size:12.5px}
+.profile-actions.second{padding-top:0}
+.profile-actions.second .btn{flex:0 1 auto;padding:7px 10px;font-size:12px}
+.acct.pick{cursor:pointer}
+.acct.pick input{width:18px;height:18px;accent-color:var(--accent)}
+.follow-li{display:flex;align-items:center;padding-right:12px;border-bottom:1px solid var(--line)}
+.follow-li .conv{border-bottom:0;flex:1;min-width:0}
+.story-del{border:0;border-radius:999px;background:rgba(0,0,0,.35);color:#fff;font-size:12px;padding:6px 12px}
+.story-art img{object-position:center}
 </style>
 </head>
 <body>
@@ -456,7 +494,8 @@ var POST_SELECT = 'id, caption, location, image_url, video_url, created_at, ' +
   'likes:swet_likes(user_id, created_at), ' +
   'comments:swet_comments(id, text, created_at, author:swet_profiles!swet_comments_author_fkey(id, handle, name, avatar_url))';
 
-var MSG_SELECT = 'id, sender, recipient, body, created_at, expires_at, image_url, audio_url';
+var MSG_SELECT = 'id, sender, recipient, body, created_at, expires_at, image_url, audio_url, read_at, edited_at, deleted_at';
+var GMSG_SELECT = 'id, group_id, sender, body, image_url, audio_url, created_at, edited_at, deleted_at';
 
 var ui = {
   q: '', tag: 'all', profileTab: 'posts', editing: false,
@@ -464,7 +503,7 @@ var ui = {
   lastRoute: null, authMode: 'signin', authError: '', busy: false, publishing: false, loading: false, installPrompt: null
 };
 
-function emptyState(){ return { posts: [], profiles: [], follows: [], savedIds: new Set(), messages: [] }; }
+function emptyState(){ return { posts: [], profiles: [], follows: [], savedIds: new Set(), messages: [], blocks: [], closeFriends: [], groups: [], groupMembers: [], groupMessages: [], groupReads: [], hiddenIds: new Set(), groupHiddenIds: new Set() }; }
 var state = emptyState();
 var session = null, me = null;
 
@@ -585,6 +624,8 @@ function icon(name, filled){
   else if (name === 'video') body = '<path d="M21.5 7.6 15 12l6.5 4.4V7.6z"/><rect x="2.5" y="5.5" width="12.5" height="13" rx="3"/>';
   else if (name === 'mic') body = '<rect x="9" y="2.3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>';
   else if (name === 'image') body = '<rect x="3.2" y="4.5" width="17.6" height="15" rx="3.5"/><circle cx="8.8" cy="9.8" r="1.6"/><path d="m4.5 17.5 4.8-4.6 3.6 3.4 2.6-2.3 4 3.5"/>';
+  else if (name === 'gear') body = '<circle cx="12" cy="12" r="3.1"/><path d="M19.4 13.6a7.6 7.6 0 0 0 0-3.2l2-1.5-2-3.4-2.3 1a7.6 7.6 0 0 0-2.7-1.6L14 2.4h-4l-.4 2.5a7.6 7.6 0 0 0-2.7 1.6l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3.2l-2 1.5 2 3.4 2.3-1a7.6 7.6 0 0 0 2.7 1.6l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.7-1.6l2.3 1 2-3.4z"/>';
+  else if (name === 'more') body = '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>';
   return '<svg viewBox="0 0 24 24" fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + body + '</svg>';
 }
 
@@ -606,6 +647,21 @@ function followCounts(id){
     if (f.follower === id) following++;
   });
   return { followers: followers, following: following };
+}
+function isBlockedWith(id){
+  if (!me || !id) return false;
+  return (state.blocks || []).some(function(b){
+    return (b.blocker === me.id && b.blocked === id) || (b.blocker === id && b.blocked === me.id);
+  });
+}
+function iBlocked(id){
+  return !!(me && id && (state.blocks || []).some(function(b){ return b.blocker === me.id && b.blocked === id; }));
+}
+function isCloseFriend(id){
+  return !!(me && id && (state.closeFriends || []).some(function(c){ return c.owner === me.id && c.friend === id; }));
+}
+function closeFriendIdsOf(ownerId){
+  return (state.closeFriends || []).filter(function(c){ return c.owner === ownerId; }).map(function(c){ return c.friend; });
 }
 function activeNote(profile){
   if (!profile || !profile.note || !profile.note_at) return '';
@@ -775,7 +831,7 @@ function storiesHtml(){
   return out;
 }
 function viewHome(){
-  var posts = state.posts.filter(function(p){ return !p.video_url; }).sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
+  var posts = state.posts.filter(function(p){ return !p.video_url && !(p.author && isBlockedWith(p.author.id)); }).sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
   return '<section class="stories" aria-label="Stories">' + storiesHtml() + '</section>' +
     (posts.length
       ? '<section class="feed" aria-label="Feed">' + posts.map(function(p){ return postHtml(p, false); }).join('') + '</section><div class="foot-note"><span class="muted">You are all caught up.</span></div>'
@@ -822,7 +878,8 @@ function exploreResults(){
     });
   }
   var html = '';
-  var accounts = (state.profiles || []).filter(function(u){ return !me || u.id !== me.id; });
+  posts = posts.filter(function(p){ return !(p.author && isBlockedWith(p.author.id)); });
+  var accounts = (state.profiles || []).filter(function(u){ return (!me || u.id !== me.id) && !isBlockedWith(u.id); });
   if (q){
     accounts = accounts.filter(function(u){
       return u.handle.toLowerCase().indexOf(q) !== -1 || (u.name || '').toLowerCase().indexOf(q) !== -1;
@@ -850,9 +907,52 @@ function viewExplore(){
     '<div id="explore-results">' + exploreResults() + '</div>';
 }
 
+/* ---------- settings ---------- */
+function viewSettings(){
+  var perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  var cfProfs = (state.closeFriends || []).filter(function(c){ return c.owner === me.id; }).map(function(c){ return profileById(c.friend); }).filter(Boolean);
+  var blockedProfs = (state.blocks || []).filter(function(b){ return b.blocker === me.id; }).map(function(b){ return profileById(b.blocked); }).filter(Boolean);
+  var following = (state.follows || []).filter(function(f){ return f.follower === me.id && (f.status || 'accepted') === 'accepted'; })
+    .map(function(f){ return profileById(f.following); }).filter(function(u){ return u && !isCloseFriend(u.id); });
+  var vol = Math.round(ringVolume() * 100);
+  var html = '<div class="page-head"><a class="icon-btn" href="#/profile/' + encodeURIComponent(me.handle) + '" aria-label="Back to profile">' + icon('back') + '</a><h1 class="page-title" style="flex:1;margin-left:4px">Settings</h1></div>' +
+    '<div class="settings">' +
+      '<section class="set-card"><h3>Notifications</h3>' +
+        '<p class="muted">Pop-up alerts for new messages and calls.</p>' +
+        (perm === 'granted' ? '<p class="set-ok">Pop-up notifications are on</p>' : (perm === 'denied' ? '<p class="muted">Blocked in browser settings</p>' : (perm === 'unsupported' ? '<p class="muted">This browser has no pop-up notifications</p>' : '<button class="btn ghost small" type="button" data-act="enable-notifications">Enable pop-up notifications</button>'))) +
+      '</section>' +
+      '<section class="set-card"><h3>Ringtone</h3>' +
+        '<label class="set-row"><span>Volume</span><input id="ring-vol" type="range" min="0" max="100" value="' + vol + '"></label>' +
+        '<button class="btn ghost small" type="button" data-act="test-ring">Play ringtone</button>' +
+      '</section>' +
+      '<section class="set-card"><h3>Privacy</h3>' +
+        '<label class="switch-row"><input type="checkbox" id="set-private"' + (me.is_private ? ' checked' : '') + '><span>Private account — only followers see your posts</span></label>' +
+      '</section>' +
+      '<section class="set-card"><h3>Close friends</h3>' +
+        (cfProfs.length ? cfProfs.map(function(u){
+          return '<div class="set-line"><a class="set-person" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 36, u.avatar_url) + '<span class="who"><span class="name">' + esc(u.name || u.handle) + '</span><span class="handle">@' + esc(u.handle) + '</span></span></a>' +
+            '<button class="btn ghost small" type="button" data-act="close-friend-remove" data-handle="' + esc(u.handle) + '">Remove</button></div>';
+        }).join('') : '<p class="muted">No close friends yet.</p>') +
+        (following.length ? '<label class="set-label" for="cf-add">Add a close friend</label><select id="cf-add"><option value="">Choose someone you follow…</option>' + following.map(function(u){ return '<option value="' + esc(u.handle) + '">@' + esc(u.handle) + ' (' + esc(u.name || u.handle) + ')</option>'; }).join('') + '</select>' : '') +
+      '</section>' +
+      '<section class="set-card"><h3>Blocked accounts</h3>' +
+        (blockedProfs.length ? blockedProfs.map(function(u){
+          return '<div class="set-line"><span class="set-person"><span class="who"><span class="name">' + esc(u.name || u.handle) + '</span><span class="handle">@' + esc(u.handle) + '</span></span></span>' +
+            '<button class="btn ghost small" type="button" data-act="unblock-user" data-handle="' + esc(u.handle) + '">Unblock</button></div>';
+        }).join('') : '<p class="muted">No blocked accounts.</p>') +
+      '</section>' +
+      '<section class="set-card"><h3>Account</h3>' +
+        '<p class="muted">@' + esc(me.handle) + (session && session.user && session.user.email ? ' · ' + esc(session.user.email) : '') + '</p>' +
+        '<button class="btn ghost small" type="button" data-act="signout">Sign out</button>' +
+      '</section>' +
+      '<section class="set-card"><h3>About</h3><p class="muted">Swet ' + esc(APP_VERSION || '') + ' · <button class="linklike" type="button" data-act="show-whatsnew">What\'s new</button></p></section>' +
+    '</div>';
+  return html;
+}
+
 /* ---------- story composer ---------- */
 function storyDraft(){
-  if (!ui.storyDraft) ui.storyDraft = { file: null, url: null, text: '' };
+  if (!ui.storyDraft) ui.storyDraft = { file: null, url: null, text: '', audience: 'public' };
   return ui.storyDraft;
 }
 function viewNewStory(){
@@ -866,6 +966,7 @@ function viewNewStory(){
       (d.file ? '<button class="btn ghost" type="button" data-act="story-remove-photo">Remove</button>' : '') +
     '</div>' +
     '<div class="field"><label for="story-text">Text (optional)</label><input id="story-text" type="text" maxlength="120" value="' + esc(d.text) + '" placeholder="Add a caption…"></div>' +
+    '<label class="switch-row"><input type="checkbox" id="story-close"' + (d.audience === 'close' ? ' checked' : '') + '><span>Close friends only</span></label>' +
     '<button class="btn full" type="button" data-act="publish-story"' + (ui.publishing ? ' disabled' : '') + '>' + (ui.publishing ? 'Sharing…' : 'Share to story') + '</button>' +
     '<p class="hint">Stories disappear after 24 hours. People you follow see them at the top of the feed.</p>' +
   '</div>';
@@ -885,11 +986,11 @@ async function publishStory(){
       if (up.error){ ui.publishing = false; toast('Story upload failed: ' + up.error.message); render(); return; }
       mediaUrl = sb.storage.from('swet-media').getPublicUrl(path).data.publicUrl;
     }
-    var ins = await sb.from('swet_stories').insert({ author: me.id, media_url: mediaUrl, text: (d.text || '').trim() });
+    var ins = await sb.from('swet_stories').insert({ author: me.id, media_url: mediaUrl, text: (d.text || '').trim(), audience: d.audience === 'close' ? 'close' : 'public' });
     if (ins.error){ ui.publishing = false; toast('Could not share story: ' + ins.error.message); render(); return; }
     ui.publishing = false;
     if (d.url) URL.revokeObjectURL(d.url);
-    ui.storyDraft = { file: null, url: null, text: '' };
+    ui.storyDraft = { file: null, url: null, text: '', audience: 'public' };
     toast('Story shared');
     await loadAll();
     if (window.location.hash === '#/home' || window.location.hash === '') render(); else window.location.hash = '#/home';
@@ -990,16 +1091,54 @@ function conversations(){
 }
 function viewMessages(){
   var convs = conversations();
-  var head = '<div class="page-head"><h1 class="page-title">Messages</h1></div>';
-  if (!convs.length) return head + '<div class="empty"><b>No messages yet</b>Open someone\'s profile and tap Message to start a chat.</div>';
-  return head + '<ul class="conv-list">' + convs.map(function(c){
-    var u = c.profile;
-    var mine = c.last.sender === me.id;
-    var body = c.last.body || '';
-    return '<li><a class="conv" href="#/messages/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 48, u.avatar_url) +
-      '<span class="conv-body"><span class="conv-top"><b>' + esc(u.name || u.handle) + '</b><span class="when">' + rel(c.last.created_at) + '</span></span>' +
-      '<span class="conv-prev">' + (mine ? 'You: ' : '') + esc(body.slice(0, 70)) + (body.length > 70 ? '…' : '') + '</span></span></a></li>';
-  }).join('') + '</ul>';
+  var groups = (state.groups || []).slice().sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
+  var head = '<div class="page-head"><h1 class="page-title">Messages</h1><a class="btn ghost small" href="#/new-group">New group</a></div>';
+  if (!convs.length && !groups.length) return head + '<div class="empty"><b>No messages yet</b>Open someone\'s profile and tap Message to start a chat, or create a group.</div>';
+  var html = head;
+  if (groups.length){
+    html += '<div class="sec-label">Groups</div><ul class="conv-list">' + groups.map(function(g){
+      var last = lastGroupMessage(g.id);
+      var prev = last ? ((last.sender === me.id ? 'You: ' : '') + (last.deleted_at ? 'Message unsent' : (last.body || (last.image_url ? 'Photo' : (last.audio_url ? 'Voice note' : ''))))) : groupMemberNames(g.id, 4);
+      return '<li><a class="conv" href="#/group/' + esc(g.id) + '">' + avatar(g.name || 'G', (g.name || 'G').slice(0, 1).toUpperCase(), 48, '') +
+        '<span class="conv-body"><span class="conv-top"><b>' + esc(g.name || 'Group') + '</b><span class="when">' + (last ? rel(last.created_at) : '') + '</span></span>' +
+        '<span class="conv-prev">' + esc(String(prev).slice(0, 70)) + '</span></span></a></li>';
+    }).join('') + '</ul>';
+  }
+  if (convs.length){
+    html += '<div class="sec-label">Direct messages</div><ul class="conv-list">' + convs.map(function(c){
+      var u = c.profile;
+      var mine = c.last.sender === me.id;
+      var body = c.last.deleted_at ? 'Message unsent' : (c.last.body || (c.last.image_url ? 'Photo' : (c.last.audio_url ? 'Voice note' : '')));
+      return '<li><a class="conv" href="#/messages/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 48, u.avatar_url) +
+        '<span class="conv-body"><span class="conv-top"><b>' + esc(u.name || u.handle) + '</b><span class="when">' + rel(c.last.created_at) + '</span></span>' +
+        '<span class="conv-prev">' + (mine ? 'You: ' : '') + esc(String(body).slice(0, 70)) + (String(body).length > 70 ? '…' : '') + '</span></span></a></li>';
+    }).join('') + '</ul>';
+  }
+  return html;
+}
+function dmBubble(m){
+  var mine = m.sender === me.id;
+  var unsent = !!m.deleted_at;
+  var media = '';
+  if (!unsent){
+    if (m.image_url) media += '<img class="bubble-img" src="' + esc(m.image_url) + '" alt="Shared photo" loading="lazy">';
+    if (m.audio_url) media += '<audio class="bubble-audio" controls src="' + esc(m.audio_url) + '" preload="metadata"></audio>';
+  }
+  var text = unsent ? '<span class="bubble-text unsent">Message unsent</span>' : (m.body ? '<span class="bubble-text">' + esc(m.body) + '</span>' : '');
+  var menuOpen = ui.msgMenu === m.id;
+  var menu = '';
+  if (menuOpen){
+    menu = '<div class="msg-menu">' +
+      (mine && !unsent && m.body ? '<button type="button" data-act="msg-edit" data-id="' + m.id + '">Edit</button>' : '') +
+      (mine && !unsent ? '<button type="button" data-act="msg-unsend" data-id="' + m.id + '">Unsend</button>' : '') +
+      '<button type="button" data-act="msg-delete" data-id="' + m.id + '">Delete for me</button>' +
+    '</div>';
+  }
+  return '<div class="msg ' + (mine ? 'mine' : 'theirs') + '">' +
+    '<div class="bubble' + (media ? ' media' : '') + '">' + media + text + '</div>' +
+    '<div class="msg-meta"><time class="msg-time" datetime="' + new Date(m.created_at).toISOString() + '">' + rel(m.created_at) + (m.expires_at ? ' · vanishes' : '') + (m.edited_at && !unsent ? ' · edited' : '') + (mine && m.read_at && !unsent ? ' · Seen' : '') + '</time>' +
+    '<button class="msg-more" type="button" data-act="msg-menu" data-id="' + m.id + '" aria-label="Message options">' + icon('more') + '</button></div>' + menu +
+  '</div>';
 }
 function chatMessagesHtml(profileId){
   var msgs = messagesWith(profileId);
@@ -1008,21 +1147,18 @@ function chatMessagesHtml(profileId){
   if (!msgs.length){
     return '<div class="chat-empty"><img src="logo.png" alt=""><b>Say hi to @' + esc(handle) + '</b><span>Messages here are private to you two.</span></div>';
   }
-  return msgs.map(function(m){
-    var mine = m.sender === me.id;
-    var media = '';
-    if (m.image_url) media += '<img class="bubble-img" src="' + esc(m.image_url) + '" alt="Shared photo" loading="lazy">';
-    if (m.audio_url) media += '<audio class="bubble-audio" controls src="' + esc(m.audio_url) + '" preload="metadata"></audio>';
-    var text = m.body ? '<span class="bubble-text">' + esc(m.body) + '</span>' : '';
-    return '<div class="msg ' + (mine ? 'mine' : 'theirs') + '">' +
-      '<div class="bubble' + (media ? ' media' : '') + '">' + media + text + '</div>' +
-      '<time class="msg-time" datetime="' + new Date(m.created_at).toISOString() + '">' + rel(m.created_at) + (m.expires_at ? ' · vanishes' : '') + '</time>' +
-    '</div>';
-  }).join('');
+  return msgs.map(dmBubble).join('');
 }
 function viewChat(handle){
   var prof = profileByHandle(handle);
   if (!prof) return '<div class="page-head"><h1 class="page-title">Messages</h1></div><div class="empty"><b>No account named @' + esc(handle) + '</b></div>';
+  if (isBlockedWith(prof.id)){
+    return '<div class="chat"><div class="chat-head">' +
+      '<a class="icon-btn" href="#/messages" aria-label="Back to messages">' + icon('back') + '</a>' +
+      '<a class="chat-who" href="#/profile/' + esc(prof.handle) + '">' + avatar(prof.handle, prof.name || prof.handle, 34, prof.avatar_url) +
+        '<span><b>' + esc(prof.name || prof.handle) + '</b><span class="handle">@' + esc(prof.handle) + '</span></span></a></div>' +
+      '<div class="empty"><b>This conversation is blocked</b>Unblock the account on their profile to message again.</div></div>';
+  }
   return '<div class="chat">' +
     '<div class="chat-head">' +
       '<a class="icon-btn" href="#/messages" aria-label="Back to messages">' + icon('back') + '</a>' +
@@ -1034,6 +1170,7 @@ function viewChat(handle){
     '</div>' +
     (isDisappearing(prof.id) ? '<p class="disappear-note">Disappearing messages are on — new messages vanish 24 hours after sending.</p>' : '') +
     '<div class="chat-messages" id="chat-messages">' + chatMessagesHtml(prof.id) + '</div>' +
+    '<div class="typing-line" id="typing-line"></div>' +
     '<form class="chat-form" id="chat-form" data-handle="' + esc(prof.handle) + '">' +
       '<label class="icon-btn chat-attach" aria-label="Send a photo">' + icon('image') + '<input type="file" accept="image/*" id="chat-image-input" aria-label="Send a photo"></label>' +
       '<button class="icon-btn chat-mic" type="button" data-act="voice-record" aria-label="Record voice note">' + icon('mic') + '</button>' +
@@ -1043,9 +1180,104 @@ function viewChat(handle){
   '</div>';
 }
 
+/* ---------- group chats ---------- */
+function groupById(id){ for (var i = 0; i < (state.groups || []).length; i++) if (state.groups[i].id === id) return state.groups[i]; return null; }
+function groupMembersOf(gid){ return (state.groupMembers || []).filter(function(m){ return m.group_id === gid; }); }
+function groupMemberNames(gid, n){
+  n = n || 4;
+  var ms = groupMembersOf(gid).map(function(m){ return profileById(m.user_id); }).filter(Boolean).map(function(p){ return '@' + p.handle; });
+  if (!ms.length) return '';
+  return ms.slice(0, n).join(', ') + (ms.length > n ? ' +' + (ms.length - n) : '');
+}
+function activeGroupMessages(){
+  return (state.groupMessages || []).filter(function(m){ return !(state.groupHiddenIds && state.groupHiddenIds.has(m.id)); });
+}
+function groupMessagesFor(gid){
+  return activeGroupMessages().filter(function(m){ return m.group_id === gid; })
+    .sort(function(a, b){ return new Date(a.created_at) - new Date(b.created_at); });
+}
+function lastGroupMessage(gid){
+  var list = groupMessagesFor(gid);
+  return list.length ? list[list.length - 1] : null;
+}
+function groupSeenCount(gid, createdAt){
+  var others = groupMembersOf(gid).filter(function(m){ return m.user_id !== me.id; });
+  return others.filter(function(m){
+    return (state.groupReads || []).some(function(r){ return r.group_id === gid && r.user_id === m.user_id && new Date(r.last_read_at) >= new Date(createdAt); });
+  }).length;
+}
+function gmsgBubble(m, gid){
+  var mine = m.sender === me.id;
+  var sender = profileById(m.sender);
+  var unsent = !!m.deleted_at;
+  var media = '';
+  if (!unsent){
+    if (m.image_url) media += '<img class="bubble-img" src="' + esc(m.image_url) + '" alt="Shared photo" loading="lazy">';
+    if (m.audio_url) media += '<audio class="bubble-audio" controls src="' + esc(m.audio_url) + '" preload="metadata"></audio>';
+  }
+  var text = unsent ? '<span class="bubble-text unsent">Message unsent</span>' : (m.body ? '<span class="bubble-text">' + esc(m.body) + '</span>' : '');
+  var seen = mine && !unsent ? (function(){ var n = groupSeenCount(gid, m.created_at); return n ? ' · Seen by ' + n : ''; })() : '';
+  var menuOpen = ui.msgMenu === m.id;
+  var menu = '';
+  if (menuOpen){
+    menu = '<div class="msg-menu">' +
+      (mine && !unsent && m.body ? '<button type="button" data-act="gmsg-edit" data-id="' + m.id + '">Edit</button>' : '') +
+      (mine && !unsent ? '<button type="button" data-act="gmsg-unsend" data-id="' + m.id + '">Unsend</button>' : '') +
+      '<button type="button" data-act="gmsg-delete" data-id="' + m.id + '">Delete for me</button>' +
+    '</div>';
+  }
+  return '<div class="msg ' + (mine ? 'mine' : 'theirs') + '">' +
+    (!mine && sender ? '<span class="msg-who">@' + esc(sender.handle) + '</span>' : '') +
+    '<div class="bubble' + (media ? ' media' : '') + '">' + media + text + '</div>' +
+    '<div class="msg-meta"><time class="msg-time" datetime="' + new Date(m.created_at).toISOString() + '">' + rel(m.created_at) + (m.edited_at && !unsent ? ' · edited' : '') + seen + '</time>' +
+    '<button class="msg-more" type="button" data-act="msg-menu" data-id="' + m.id + '" aria-label="Message options">' + icon('more') + '</button></div>' + menu +
+  '</div>';
+}
+function groupMessagesHtml(gid){
+  var msgs = groupMessagesFor(gid);
+  if (!msgs.length) return '<div class="chat-empty"><img src="logo.png" alt=""><b>Start the group chat</b><span>Say hi to everyone in this group.</span></div>';
+  return msgs.map(function(m){ return gmsgBubble(m, gid); }).join('');
+}
+function viewGroup(gid){
+  var g = groupById(gid);
+  if (!g){ setTimeout(refreshGroups, 100); return '<div class="page-head"><h1 class="page-title">Group</h1></div><div class="empty"><b>Loading group…</b>If you were just added it will appear in a moment.</div>'; }
+  return '<div class="chat">' +
+    '<div class="chat-head">' +
+      '<a class="icon-btn" href="#/messages" aria-label="Back to messages">' + icon('back') + '</a>' +
+      '<span class="chat-who">' + avatar(g.name || 'Group', (g.name || 'G').slice(0, 1).toUpperCase(), 34, '') +
+        '<span><b>' + esc(g.name || 'Group') + '</b><span class="handle">' + esc(groupMemberNames(gid, 8)) + '</span></span></span>' +
+      '<button class="chat-disappear" type="button" data-act="leave-group" data-group="' + esc(gid) + '">Leave</button>' +
+    '</div>' +
+    '<div class="chat-messages" id="group-messages">' + groupMessagesHtml(gid) + '</div>' +
+    '<div class="typing-line" id="typing-line"></div>' +
+    '<form class="chat-form" id="group-form" data-group="' + esc(gid) + '">' +
+      '<input name="body" type="text" placeholder="Message…" aria-label="Write a message" autocomplete="off" maxlength="1000">' +
+      '<button type="submit">Send</button>' +
+    '</form>' +
+  '</div>';
+}
+function viewNewGroup(){
+  var cands = (state.profiles || []).filter(function(u){ return u.id !== me.id && !isBlockedWith(u.id); });
+  cands.sort(function(a, b){
+    var fa = isFollowing(a.id) ? 0 : 1, fb = isFollowing(b.id) ? 0 : 1;
+    if (fa !== fb) return fa - fb;
+    return a.handle.localeCompare(b.handle);
+  });
+  return '<div class="page-head"><a class="icon-btn" href="#/messages" aria-label="Back">' + icon('back') + '</a><h1 class="page-title" style="flex:1;margin-left:4px">New group</h1></div>' +
+    '<div class="create">' +
+      '<div class="field"><label for="group-name">Group name</label><input id="group-name" type="text" maxlength="60" placeholder="e.g. Family"></div>' +
+      '<div class="sec-label">Add people</div>' +
+      '<div class="acct-list">' + cands.map(function(u){
+        return '<label class="acct pick"><input type="checkbox" class="group-pick" value="' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 40, u.avatar_url) +
+          '<span class="who"><span class="name">' + esc(u.name || u.handle) + '</span><span class="handle">@' + esc(u.handle) + '</span></span></label>';
+      }).join('') + '</div>' +
+      '<button class="btn full" type="button" data-act="create-group">Create group</button>' +
+    '</div>';
+}
+
 /* ---------- reels ---------- */
 function reelPosts(){
-  return state.posts.filter(function(p){ return !!p.video_url; })
+  return state.posts.filter(function(p){ return !!p.video_url && !(p.author && isBlockedWith(p.author.id)); })
     .sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
 }
 function viewReels(){
@@ -1061,6 +1293,7 @@ function viewReels(){
           '<button class="icon-btn like-btn' + (liked ? ' liked' : '') + '" type="button" data-act="like" data-post="' + p.id + '" aria-pressed="' + liked + '" aria-label="' + (liked ? 'Unlike' : 'Like') + '">' + icon('heart', liked) + '</button>' +
           '<span class="likes" data-likes="' + p.id + '">' + likesText(p) + '</span>' +
           '<button class="icon-btn" type="button" data-act="comment" data-post="' + p.id + '" aria-label="Comment">' + icon('comment') + '</button>' +
+          '<button class="icon-btn" type="button" data-act="share" data-post="' + p.id + '" aria-label="Share reel">' + icon('share') + '</button>' +
         '</div>' +
         '<div class="reel-meta">' +
           '<a class="reel-user" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 30, u.avatar_url) + '<b>' + esc(u.handle) + '</b></a>' +
@@ -1105,9 +1338,10 @@ function viewFollowList(handle, kind){
   var rows = ids.map(profileById).filter(Boolean);
   if (!rows.length) return head + '<div class="empty"><b>' + (kind === 'following' ? 'Not following anyone yet' : 'No followers yet') + '</b></div>';
   return head + '<ul class="conv-list">' + rows.map(function(u){
-    return '<li><a class="conv" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 44, u.avatar_url) +
+    var rm = (isMe && kind === 'followers') ? '<button class="btn ghost small" type="button" data-act="remove-follower" data-handle="' + esc(u.handle) + '">Remove</button>' : '';
+    return '<li class="follow-li"><a class="conv" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 44, u.avatar_url) +
       '<span class="conv-body"><span class="conv-top"><b>' + esc(u.name || u.handle) + '</b></span>' +
-      '<span class="conv-prev">@' + esc(u.handle) + '</span></span></a></li>';
+      '<span class="conv-prev">@' + esc(u.handle) + '</span></span></a>' + rm + '</li>';
   }).join('') + '</ul>';
 }
 
@@ -1116,6 +1350,12 @@ function viewProfile(handle){
   var prof = profileByHandle(handle);
   if (!prof) return '<div class="page-head"><h1 class="page-title">Profile</h1></div><div class="empty"><b>No account named @' + esc(handle) + '</b>Try searching for someone else.</div>';
   var isMe = !!(me && prof.id === me.id);
+  if (!isMe && isBlockedWith(prof.id)){
+    return '<div class="page-head"><h1 class="page-title">Profile</h1></div><div class="empty"><b>@' + esc(prof.handle) + ' is hidden</b>' +
+      (iBlocked(prof.id) ? 'You blocked this account.' : 'This account is not available to you.') +
+      (iBlocked(prof.id) ? '<br><button class="btn ghost" style="margin-top:12px" type="button" data-act="unblock-user" data-handle="' + esc(prof.handle) + '">Unblock</button>' : '') +
+      '</div>';
+  }
   var mine = state.posts.filter(function(p){ return p.author && p.author.id === prof.id; })
     .sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
   var shown = isMe && ui.profileTab === 'saved'
@@ -1158,9 +1398,11 @@ function viewProfile(handle){
         '<button class="btn ghost" type="button" data-act="share-profile" data-handle="' + esc(prof.handle) + '">Share profile</button>' +
       '</div>';
     } else {
-      var f = isFollowing(prof.id), pend = isPending(prof.id);
+      var f = isFollowing(prof.id), pend = isPending(prof.id), cf = isCloseFriend(prof.id);
       html += '<div class="profile-actions"><button class="btn' + ((f || pend) ? ' ghost' : '') + '" type="button" data-act="follow" data-handle="' + esc(prof.handle) + '" aria-pressed="' + (f || pend) + '">' + (f ? 'Following' : (pend ? 'Requested' : 'Follow')) + '</button>' +
-        '<a class="btn ghost" href="#/messages/' + esc(prof.handle) + '">Message</a></div>';
+        '<a class="btn ghost" href="#/messages/' + esc(prof.handle) + '">Message</a></div>' +
+        '<div class="profile-actions second"><button class="btn ghost small" type="button" data-act="toggle-close-friend" data-handle="' + esc(prof.handle) + '" aria-pressed="' + cf + '">' + (cf ? 'Close friend ✓' : 'Add close friend') + '</button>' +
+        '<button class="btn ghost small" type="button" data-act="block-user" data-handle="' + esc(prof.handle) + '">Block</button></div>';
     }
   }
 
@@ -1304,11 +1546,17 @@ function burstHeart(artEl){
   setTimeout(function(){ if (span.parentNode) span.parentNode.removeChild(span); }, 720);
 }
 function sharePost(id){
-  var url = 'https://swet.app/p/' + id;
+  var url = location.origin + location.pathname + '#/post/' + id;
+  var p = pById(id);
+  var title = p && p.author ? '@' + p.author.handle + ' on Swet' : 'Swet';
+  if (navigator.share){
+    navigator.share({ title: title, text: (p && p.caption) ? p.caption : 'Check this on Swet', url: url }).catch(function(){});
+    return;
+  }
   if (navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(url).then(function(){ toast('Link copied to clipboard'); }, function(){ toast('Share link: swet.app/p/' + id); });
+    navigator.clipboard.writeText(url).then(function(){ toast('Link copied to clipboard'); }, function(){ toast('Share link: ' + url); });
   } else {
-    toast('Share link: swet.app/p/' + id);
+    toast('Share link: ' + url);
   }
 }
 
@@ -1463,6 +1711,10 @@ async function doSignOut(){
   callChannels = {};
   Object.keys(inviteChannels).forEach(function(k){ try { sb.removeChannel(inviteChannels[k].ch); } catch (e) {} });
   Object.keys(msgSendChannels).forEach(function(k){ try { sb.removeChannel(msgSendChannels[k].ch); } catch (e) {} });
+  Object.keys(sendChans).forEach(function(k){ try { sb.removeChannel(sendChans[k].ch); } catch (e) {} });
+  sendChans = {};
+  Object.keys(groupChans).forEach(function(k){ try { sb.removeChannel(groupChans[k]); } catch (e) {} });
+  groupChans = {};
   inviteChannels = {}; msgSendChannels = {};
   if (ui.call || ui.incoming) endCall(true);
   await sb.auth.signOut();
@@ -1541,13 +1793,20 @@ function ensureAudio(){
 }
 document.addEventListener('pointerdown', function(){ ensureAudio(); }, { passive: true });
 document.addEventListener('keydown', function(){ ensureAudio(); });
+function ringVolume(){
+  var v = 0.9;
+  try { var s = localStorage.getItem('swet.ringVol'); if (s !== null && s !== '') v = Number(s); } catch (e) {}
+  if (isNaN(v)) v = 0.9;
+  return Math.max(0, Math.min(1, v));
+}
 function ringTone(ctx, freq, startAt, dur){
   try {
+    var vol = Math.max(0.02, ringVolume());
     var o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(freq, startAt);
+    o.type = 'square'; o.frequency.setValueAtTime(freq, startAt);
     g.gain.setValueAtTime(0.0001, startAt);
-    g.gain.exponentialRampToValueAtTime(0.26, startAt + 0.04);
-    g.gain.setValueAtTime(0.26, startAt + Math.max(0.06, dur - 0.06));
+    g.gain.exponentialRampToValueAtTime(0.9 * vol, startAt + 0.03);
+    g.gain.setValueAtTime(0.9 * vol, startAt + Math.max(0.06, dur - 0.05));
     g.gain.exponentialRampToValueAtTime(0.0001, startAt + dur);
     o.connect(g); g.connect(ctx.destination);
     o.start(startAt); o.stop(startAt + dur + 0.05);
@@ -2075,6 +2334,7 @@ function renderStory(){
     '<div class="story-progress">' + bars + '</div>' +
     '<div class="story-head">' + avatar(prof.handle, prof.name || prof.handle, 32, prof.avatar_url) +
       '<span class="name">' + esc(prof.handle) + '</span><span class="time">' + rel(s.created_at) + '</span>' +
+      (me && s.author === me.id ? '<button class="story-del" type="button" data-act="story-delete" data-id="' + esc(s.id) + '">Delete</button>' : '') +
       '<button class="story-close" type="button" data-act="close-story" aria-label="Close story">' + icon('close') + '</button></div>' +
     '<div class="story-nav">' +
       '<button class="prev" type="button" data-act="story-prev" aria-label="Previous story"></button>' +
@@ -2106,8 +2366,12 @@ async function loadAll(){
     sb.from('swet_follows').select('follower, following, created_at, status').limit(2000),
     sb.from('swet_saved').select('post_id').eq('user_id', me.id).limit(1000),
     sb.from('swet_messages').select(MSG_SELECT).or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000),
-    sb.from('swet_stories').select('id, author, media_url, text, created_at, expires_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(200),
-    sb.from('swet_chats').select('a, b, disappearing').or('a.eq.' + me.id + ',b.eq.' + me.id).limit(200)
+    sb.from('swet_stories').select('id, author, media_url, text, created_at, expires_at, audience').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(200),
+    sb.from('swet_chats').select('a, b, disappearing').or('a.eq.' + me.id + ',b.eq.' + me.id).limit(200),
+    sb.from('swet_blocks').select('blocker, blocked').limit(2000),
+    sb.from('swet_close_friends').select('owner, friend').limit(2000),
+    sb.from('swet_message_hidden').select('message_id').eq('user_id', me.id).limit(2000),
+    sb.from('swet_group_members').select('group_id, user_id').eq('user_id', me.id).limit(1000)
   ]);
   var posts = results[0].data || [], profiles = results[1].data || [], follows = results[2].data || [], saved = results[3].data || [], msgs = results[4].data || [], stories = results[5].data || [], chats = results[6].data || [];
   state.messages = msgs;
@@ -2118,6 +2382,25 @@ async function loadAll(){
   if (me){ for (var pi = 0; pi < profiles.length; pi++) if (profiles[pi].id === me.id) me = profiles[pi]; }
   state.follows = follows;
   state.savedIds = new Set(saved.map(function(s){ return s.post_id; }));
+  state.blocks = results[7].data || [];
+  state.closeFriends = results[8].data || [];
+  state.hiddenIds = new Set((results[9].data || []).map(function(r){ return r.message_id; }));
+  var myGids = (results[10].data || []).map(function(r){ return r.group_id; });
+  state.groups = []; state.groupMembers = []; state.groupMessages = []; state.groupReads = []; state.groupHiddenIds = new Set();
+  if (myGids.length){
+    var g2 = await Promise.all([
+      sb.from('swet_groups').select('id, name, created_by, created_at').in('id', myGids).limit(200),
+      sb.from('swet_group_members').select('group_id, user_id').in('group_id', myGids).limit(2000),
+      sb.from('swet_group_messages').select(GMSG_SELECT).in('group_id', myGids).order('created_at', { ascending: true }).limit(2000),
+      sb.from('swet_group_reads').select('group_id, user_id, last_read_at').in('group_id', myGids).limit(2000),
+      sb.from('swet_group_hidden').select('message_id').eq('user_id', me.id).limit(2000)
+    ]);
+    state.groups = g2[0].data || [];
+    state.groupMembers = g2[1].data || [];
+    state.groupMessages = g2[2].data || [];
+    state.groupReads = g2[3].data || [];
+    state.groupHiddenIds = new Set((g2[4].data || []).map(function(r){ return r.message_id; }));
+  }
   lastContentStamp = contentStamp(posts, stories, follows);
   if (results[0].error) toast('Could not load posts');
 }
@@ -2141,6 +2424,7 @@ async function afterLogin(){
   await loadAll();
   subscribeRing();
   subscribeMessages();
+  (state.groups || []).forEach(function(g){ subscribeGroupChannel(g.id); });
   buildTabs();
   render();
   updateMsgBadge();
@@ -2177,27 +2461,34 @@ function subscribeMessages(){
   if (!me) return;
   msgChannel = sb.channel('swet-msg-' + me.id, { config: { broadcast: { self: false } } });
   msgChannel.on('broadcast', { event: 'message' }, function(msg){ if (msg && msg.payload) onIncomingMessage(msg.payload); });
+  msgChannel.on('broadcast', { event: 'edit' }, function(msg){ if (msg && msg.payload) onMessageEdit(msg.payload); });
+  msgChannel.on('broadcast', { event: 'unsend' }, function(msg){ if (msg && msg.payload) onMessageUnsend(msg.payload); });
+  msgChannel.on('broadcast', { event: 'typing' }, function(msg){ if (msg && msg.payload) onTyping(msg.payload, null); });
   msgChannel.subscribe();
 }
-var msgSendChannels = {};
-function broadcastMessage(row){
-  if (!me || !row || !row.recipient) return;
-  var target = row.recipient === me.id ? row.sender : row.recipient;
-  if (!target) return;
-  var rec = msgSendChannels[target];
+var sendChans = {};
+function sendOn(key, event, payload){
+  var rec = sendChans[key];
   if (!rec){
-    var ch = sb.channel('swet-msg-' + target, { config: { broadcast: { self: false } } });
+    var ch = sb.channel(key, { config: { broadcast: { self: false } } });
     rec = { ch: ch, joined: false, waiting: [] };
-    msgSendChannels[target] = rec;
+    sendChans[key] = rec;
     ch.subscribe(function(status){
       if (status !== 'SUBSCRIBED') return;
       rec.joined = true;
       var q = rec.waiting; rec.waiting = [];
-      q.forEach(function(p){ try { ch.send({ type: 'broadcast', event: 'message', payload: p }); } catch (e) {} });
+      q.forEach(function(m){ try { ch.send(m); } catch (e) {} });
     });
   }
-  if (rec.joined){ try { rec.ch.send({ type: 'broadcast', event: 'message', payload: row }); } catch (e) {} }
-  else rec.waiting.push(row);
+  var msg = { type: 'broadcast', event: event, payload: payload };
+  if (rec.joined){ try { rec.ch.send(msg); } catch (e) {} }
+  else rec.waiting.push(msg);
+}
+function broadcastMessage(row){
+  if (!me || !row || !row.recipient) return;
+  var target = row.recipient === me.id ? row.sender : row.recipient;
+  if (!target) return;
+  sendOn('swet-msg-' + target, 'message', row);
 }
 function onIncomingMessage(row){
   if (!me || !row || row.recipient !== me.id) return;
@@ -2209,6 +2500,7 @@ function onIncomingMessage(row){
     var box = document.getElementById('chat-messages');
     if (box){ box.innerHTML = chatMessagesHtml(row.sender); window.scrollTo(0, document.body.scrollHeight); }
     markRead();
+    markDmRead(row.sender);
     return;
   }
   if (r.name === 'messages'){
@@ -2218,36 +2510,214 @@ function onIncomingMessage(row){
   updateMsgBadge();
   var txt = row.body ? '\u201c' + row.body.slice(0, 60) + '\u201d' : (row.image_url ? 'a photo' : 'a voice note');
   toast('New message from @' + (sender ? sender.handle : 'someone') + ': ' + txt);
+  popNotify('New message from @' + (sender ? sender.handle : 'someone'), row.body || txt, 'dm-' + row.sender);
+}
+function onMessageEdit(p){
+  if (!p || !p.id) return;
+  for (var i = 0; i < (state.messages || []).length; i++){
+    if (state.messages[i].id === p.id){ state.messages[i].body = p.body; state.messages[i].edited_at = p.edited_at; break; }
+  }
+  refreshOpenChat();
+}
+function onMessageUnsend(p){
+  if (!p || !p.id) return;
+  for (var i = 0; i < (state.messages || []).length; i++){
+    if (state.messages[i].id === p.id){ state.messages[i].deleted_at = p.deleted_at || new Date().toISOString(); break; }
+  }
+  refreshOpenChat();
+}
+function refreshOpenChat(){
+  var r = route();
+  if (r.name === 'messages' && r.arg){
+    var prof = profileByHandle(r.arg);
+    var box = document.getElementById('chat-messages');
+    if (prof && box) box.innerHTML = chatMessagesHtml(prof.id);
+  } else if (r.name === 'group' && r.arg){
+    var gbox = document.getElementById('group-messages');
+    if (gbox) gbox.innerHTML = groupMessagesHtml(r.arg);
+  }
+}
+/* typing indicators */
+var typingState = {};
+function onTyping(p, gid){
+  if (!p || !me) return;
+  var r = route();
+  if (gid){
+    if (r.name === 'group' && r.arg === gid){ typingState[gid] = Date.now(); renderTypingLine(); }
+    return;
+  }
+  if (p.from === me.id) return;
+  var sender = profileById(p.from);
+  if (!sender) return;
+  if (r.name === 'messages' && r.arg === sender.handle){ typingState['dm:' + sender.id] = Date.now(); renderTypingLine(); }
+}
+function renderTypingLine(){
+  var el = document.getElementById('typing-line');
+  if (!el) return;
+  var r = route();
+  var key = null;
+  if (r.name === 'group') key = r.arg;
+  else if (r.name === 'messages' && r.arg){ var p = profileByHandle(r.arg); if (p) key = 'dm:' + p.id; }
+  var ts = key ? typingState[key] : 0;
+  var on = ts && (Date.now() - ts < 3500);
+  el.textContent = on ? 'typing…' : '';
+  el.style.display = on ? 'block' : 'none';
+  clearTimeout(renderTypingLine._t);
+  if (on) renderTypingLine._t = setTimeout(renderTypingLine, 3600);
+}
+var lastTypingSent = 0;
+function sendTyping(){
+  if (!me) return;
+  var now = Date.now();
+  if (now - lastTypingSent < 1800) return;
+  lastTypingSent = now;
+  var r = route();
+  if (r.name === 'messages' && r.arg){
+    var prof = profileByHandle(r.arg);
+    if (prof) sendOn('swet-msg-' + prof.id, 'typing', { from: me.id, handle: me.handle });
+  } else if (r.name === 'group' && r.arg){
+    sendOn('swet-group-' + r.arg, 'typing', { from: me.id, handle: me.handle });
+  }
+}
+/* group channels */
+var groupChans = {};
+function subscribeGroupChannel(gid){
+  if (!gid || groupChans[gid]) return;
+  var ch = sb.channel('swet-group-' + gid, { config: { broadcast: { self: false } } });
+  groupChans[gid] = ch;
+  ch.on('broadcast', { event: 'message' }, function(msg){ if (msg && msg.payload) onIncomingGroupMessage(msg.payload); });
+  ch.on('broadcast', { event: 'edit' }, function(msg){ if (msg && msg.payload) onGroupEdit(msg.payload); });
+  ch.on('broadcast', { event: 'unsend' }, function(msg){ if (msg && msg.payload) onGroupUnsend(msg.payload); });
+  ch.on('broadcast', { event: 'typing' }, function(msg){ if (msg && msg.payload) onTyping(msg.payload, gid); });
+  ch.subscribe();
+}
+function mergeGroupMessages(rows){
+  var byId = {};
+  (state.groupMessages || []).forEach(function(m){ if (m && m.id) byId[m.id] = m; });
+  (rows || []).forEach(function(m){ if (m && m.id) byId[m.id] = m; });
+  state.groupMessages = Object.keys(byId).map(function(k){ return byId[k]; })
+    .sort(function(a, b){ return new Date(a.created_at) - new Date(b.created_at); });
+}
+function onIncomingGroupMessage(row){
+  if (!me || !row || !row.id) return;
+  mergeGroupMessages([row]);
+  var r = route();
+  var g = groupById(row.group_id);
+  if (r.name === 'group' && r.arg === row.group_id){
+    var box = document.getElementById('group-messages');
+    if (box){ box.innerHTML = groupMessagesHtml(row.group_id); window.scrollTo(0, document.body.scrollHeight); }
+    markGroupRead(row.group_id);
+    return;
+  }
+  if (r.name === 'messages'){ var view = document.getElementById('view'); if (view) view.innerHTML = viewMessages(); }
+  var sender = profileById(row.sender);
+  var txt = row.body ? '\u201c' + row.body.slice(0, 60) + '\u201d' : (row.image_url ? 'a photo' : 'a voice note');
+  toast('@' + (sender ? sender.handle : 'someone') + ' in ' + (g ? g.name : 'a group') + ': ' + txt);
+  popNotify(g ? g.name : 'New group message', '@' + (sender ? sender.handle : 'someone') + ': ' + txt, 'grp-' + row.group_id);
+}
+function onGroupEdit(p){
+  if (!p || !p.id) return;
+  for (var i = 0; i < (state.groupMessages || []).length; i++){
+    if (state.groupMessages[i].id === p.id){ state.groupMessages[i].body = p.body; state.groupMessages[i].edited_at = p.edited_at; break; }
+  }
+  refreshOpenChat();
+}
+function onGroupUnsend(p){
+  if (!p || !p.id) return;
+  for (var i = 0; i < (state.groupMessages || []).length; i++){
+    if (state.groupMessages[i].id === p.id){ state.groupMessages[i].deleted_at = p.deleted_at || new Date().toISOString(); break; }
+  }
+  refreshOpenChat();
+}
+function markDmRead(peerId){
+  if (!me || !peerId) return;
+  var toMark = (state.messages || []).filter(function(m){ return m.sender === peerId && m.recipient === me.id && !m.read_at; });
+  if (!toMark.length) return;
+  var now = new Date().toISOString();
+  toMark.forEach(function(m){ m.read_at = now; });
+  sb.from('swet_messages').update({ read_at: now }).eq('recipient', me.id).eq('sender', peerId).is('read_at', null).then(function(){});
+}
+function markGroupRead(gid){
+  if (!me || !gid) return;
+  var now = new Date().toISOString();
+  var row = (state.groupReads || []).filter(function(r){ return r.group_id === gid && r.user_id === me.id; })[0];
+  if (row) row.last_read_at = now; else state.groupReads.push({ group_id: gid, user_id: me.id, last_read_at: now });
+  sb.from('swet_group_reads').upsert({ group_id: gid, user_id: me.id, last_read_at: now }, { onConflict: 'group_id,user_id' }).then(function(){});
+  markRead();
+}
+/* pop-up notifications */
+function popNotify(title, body, tag){
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!document.hidden) return;
+    new Notification(title, { body: body || '', icon: 'logo-192.png', tag: tag || 'swet-msg' });
+  } catch (e) {}
+}
+async function askNotifyPermission(){
+  if (!('Notification' in window)){ toast('This browser has no pop-up notifications'); return; }
+  try {
+    var res = await Notification.requestPermission();
+    toast(res === 'granted' ? 'Pop-up notifications on' : 'Pop-up notifications not allowed');
+  } catch (e) { toast('Could not ask for notifications'); }
+  render();
 }
 async function refreshMessages(){
   if (!session || !me || document.hidden) return;
   var res = await sb.from('swet_messages').select(MSG_SELECT)
     .or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000);
-  if (res.error || !res.data) return;
-  var known = {};
-  (state.messages || []).forEach(function(m){ known[m.id] = true; });
-  var freshIncoming = res.data.filter(function(m){ return !known[m.id] && m.recipient === me.id; });
-  var changed = freshIncoming.length || res.data.length !== (state.messages || []).length;
-  if (!changed) return;
-  mergeMessages(res.data);
-  var r = route();
-  var viewingPeer = (r.name === 'messages' && r.arg) ? profileByHandle(r.arg) : null;
-  if (viewingPeer){
-    var box = document.getElementById('chat-messages');
-    if (box){ box.innerHTML = chatMessagesHtml(viewingPeer.id); window.scrollTo(0, document.body.scrollHeight); }
-    markRead();
-  } else if (r.name === 'messages'){
-    var view = document.getElementById('view');
-    if (view) view.innerHTML = viewMessages();
-    markRead();
+  var gids = (state.groups || []).map(function(g){ return g.id; });
+  var gres = gids.length ? await sb.from('swet_group_messages').select(GMSG_SELECT).in('group_id', gids).order('created_at', { ascending: true }).limit(2000) : null;
+  var greads = gids.length ? await sb.from('swet_group_reads').select('group_id, user_id, last_read_at').in('group_id', gids).limit(2000) : null;
+  if (!res.error && res.data){
+    var sigOld = JSON.stringify((state.messages || []).map(function(m){ return [m.id, m.body, m.read_at || '', m.edited_at || '', m.deleted_at || '', m.image_url || '', m.audio_url || '']; }));
+    var sigNew = JSON.stringify(res.data.map(function(m){ return [m.id, m.body, m.read_at || '', m.edited_at || '', m.deleted_at || '', m.image_url || '', m.audio_url || '']; }));
+    if (sigOld !== sigNew){
+      var known = {};
+      (state.messages || []).forEach(function(m){ known[m.id] = true; });
+      var freshIncoming = res.data.filter(function(m){ return !known[m.id] && m.recipient === me.id; });
+      mergeMessages(res.data);
+      var r0 = route();
+      if (r0.name === 'messages' && r0.arg){
+        var vp = profileByHandle(r0.arg);
+        if (vp){
+          var box = document.getElementById('chat-messages');
+          if (box) box.innerHTML = chatMessagesHtml(vp.id);
+          markDmRead(vp.id);
+        }
+      } else if (r0.name === 'messages'){
+        var view = document.getElementById('view');
+        if (view) view.innerHTML = viewMessages();
+      }
+      if (freshIncoming.length){
+        var r1 = route();
+        var viewingPeer = (r1.name === 'messages' && r1.arg) ? profileByHandle(r1.arg) : null;
+        var otherIncoming = freshIncoming.filter(function(m){ return !(viewingPeer && m.sender === viewingPeer.id); });
+        if (otherIncoming.length){
+          var last = otherIncoming[otherIncoming.length - 1];
+          var sProf = profileById(last.sender);
+          toast('New message from @' + (sProf ? sProf.handle : 'someone'));
+          popNotify('New message from @' + (sProf ? sProf.handle : 'someone'), last.body || 'Sent you something', 'dm-' + last.sender);
+        }
+      }
+      updateMsgBadge();
+    }
   }
-  var otherIncoming = freshIncoming.filter(function(m){ return !(viewingPeer && m.sender === viewingPeer.id); });
-  if (otherIncoming.length){
-    var last = otherIncoming[otherIncoming.length - 1];
-    var sProf = profileById(last.sender);
-    updateMsgBadge();
-    toast('New message from @' + (sProf ? sProf.handle : 'someone'));
+  if (gres && gres.data){
+    var sigGOld = JSON.stringify((state.groupMessages || []).map(function(m){ return [m.id, m.body, m.edited_at || '', m.deleted_at || '']; }));
+    var sigGNew = JSON.stringify(gres.data.map(function(m){ return [m.id, m.body, m.edited_at || '', m.deleted_at || '']; }));
+    if (sigGOld !== sigGNew){
+      var knownG = {};
+      (state.groupMessages || []).forEach(function(m){ knownG[m.id] = true; });
+      var freshG = gres.data.filter(function(m){ return !knownG[m.id]; });
+      mergeGroupMessages(gres.data);
+      refreshOpenChat();
+      if (freshG.length){
+        var r2 = route();
+        if (!(r2.name === 'group' && r2.arg)) toast('New group message');
+      }
+    }
   }
+  if (greads && greads.data) state.groupReads = greads.data;
 }
 async function refreshPeople(){
   if (!session || !me || document.hidden) return;
@@ -2267,6 +2737,56 @@ async function refreshPeople(){
       var view = document.getElementById('view');
       if (view) view.innerHTML = viewMessages();
     }
+  }
+  var bres = await sb.from('swet_blocks').select('blocker, blocked').limit(2000);
+  if (!bres.error && bres.data){
+    var bstr = JSON.stringify(bres.data.map(function(b){ return [b.blocker, b.blocked]; }));
+    var bOld = JSON.stringify((state.blocks || []).map(function(b){ return [b.blocker, b.blocked]; }));
+    if (bstr !== bOld){
+      state.blocks = bres.data;
+      var rb = route();
+      if (rb.name === 'home' || rb.name === 'explore' || rb.name === 'messages' || rb.name === 'profile' || rb.name === 'settings') render();
+    }
+  }
+  var cfres = await sb.from('swet_close_friends').select('owner, friend').limit(2000);
+  if (!cfres.error && cfres.data){
+    var cstr = JSON.stringify(cfres.data.map(function(c){ return [c.owner, c.friend]; }));
+    var cOld = JSON.stringify((state.closeFriends || []).map(function(c){ return [c.owner, c.friend]; }));
+    if (cstr !== cOld) state.closeFriends = cfres.data;
+  }
+}
+
+async function refreshGroups(){
+  if (!session || !me || document.hidden) return;
+  var mem = await sb.from('swet_group_members').select('group_id, user_id').eq('user_id', me.id).limit(1000);
+  if (mem.error || !mem.data) return;
+  var ids = mem.data.map(function(r){ return r.group_id; });
+  var known = {};
+  (state.groups || []).forEach(function(g){ known[g.id] = true; });
+  var newIds = ids.filter(function(id){ return !known[id]; });
+  var removed = (state.groups || []).filter(function(g){ return ids.indexOf(g.id) === -1; });
+  if (!newIds.length && !removed.length) return;
+  if (removed.length){
+    state.groups = (state.groups || []).filter(function(g){ return ids.indexOf(g.id) !== -1; });
+    var rr = route();
+    if (rr.name === 'messages'){ var v0 = document.getElementById('view'); if (v0) v0.innerHTML = viewMessages(); }
+    if (rr.name === 'group' && removed.some(function(g){ return g.id === rr.arg; })) render();
+  }
+  if (newIds.length){
+    var g2 = await Promise.all([
+      sb.from('swet_groups').select('id, name, created_by, created_at').in('id', newIds).limit(200),
+      sb.from('swet_group_members').select('group_id, user_id').in('group_id', newIds).limit(2000),
+      sb.from('swet_group_messages').select(GMSG_SELECT).in('group_id', newIds).order('created_at', { ascending: true }).limit(2000),
+      sb.from('swet_group_reads').select('group_id, user_id, last_read_at').in('group_id', newIds).limit(2000)
+    ]);
+    (g2[0].data || []).forEach(function(g){ state.groups.push(g); subscribeGroupChannel(g.id); });
+    (g2[1].data || []).forEach(function(m){ state.groupMembers.push(m); });
+    (g2[2].data || []).forEach(function(m){ state.groupMessages.push(m); });
+    (g2[3].data || []).forEach(function(m){ state.groupReads.push(m); });
+    var rr2 = route();
+    if (rr2.name === 'messages'){ var v2 = document.getElementById('view'); if (v2) v2.innerHTML = viewMessages(); }
+    else if (rr2.name === 'group'){ render(); }
+    toast('You were added to a group');
   }
 }
 
@@ -2329,7 +2849,7 @@ function route(){
   var parts = h.split('/').filter(Boolean);
   return { name: parts[0] || 'home', arg: decodeURIComponent(parts.slice(1).join('/')) };
 }
-var ROUTES = { home: 1, explore: 1, create: 1, activity: 1, profile: 1, messages: 1, reels: 1, 'new-story': 1, follows: 1 };
+var ROUTES = { home: 1, explore: 1, create: 1, activity: 1, profile: 1, messages: 1, reels: 1, 'new-story': 1, follows: 1, group: 1, 'new-group': 1, settings: 1, post: 1 };
 
 function buildTabs(){
   var tabbar = document.getElementById('tabbar');
@@ -2348,6 +2868,7 @@ function buildTabs(){
     '<a class="tab" href="#/profile/' + encodeURIComponent(me.handle) + '" data-tab="profile" aria-label="Profile">' + icon('user') + '</a>';
   document.getElementById('top-actions').innerHTML =
     '<a class="icon-btn msg-btn" href="#/messages" aria-label="Messages">' + icon('share') + '</a>' +
+    '<a class="icon-btn" href="#/settings" aria-label="Settings">' + icon('gear') + '</a>' +
     '<a href="#/profile/' + encodeURIComponent(me.handle) + '" aria-label="Your profile">' + avatar(me.handle, me.name, 30, me.avatar_url) + '</a>';
   updateMsgBadge();
 }
@@ -2383,6 +2904,10 @@ function render(opts){
   else if (r.name === 'reels') html = viewReels();
   else if (r.name === 'new-story') html = viewNewStory();
   else if (r.name === 'follows'){ var fp = (r.arg || '').split('/'); html = viewFollowList(decodeURIComponent(fp[0] || ''), fp[1] === 'following' ? 'following' : 'followers'); }
+  else if (r.name === 'group') html = viewGroup(r.arg);
+  else if (r.name === 'new-group') html = viewNewGroup();
+  else if (r.name === 'settings') html = viewSettings();
+  else if (r.name === 'post') html = viewHome();
 
   var sameRoute = ui.lastRoute === r.name + '/' + r.arg;
   var y = window.scrollY;
@@ -2395,8 +2920,16 @@ function render(opts){
   if (r.name === 'messages' && r.arg){
     requestAnimationFrame(function(){ window.scrollTo(0, document.body.scrollHeight); });
     markRead();
+    var cprof = profileByHandle(r.arg);
+    if (cprof){ markDmRead(cprof.id); var cbox = document.getElementById('chat-messages'); if (cbox) cbox.innerHTML = chatMessagesHtml(cprof.id); }
   } else if (r.name === 'messages'){
     markRead();
+  } else if (r.name === 'group' && r.arg){
+    requestAnimationFrame(function(){ window.scrollTo(0, document.body.scrollHeight); });
+    subscribeGroupChannel(r.arg);
+    markGroupRead(r.arg);
+  } else if (r.name === 'post' && r.arg){
+    requestAnimationFrame(function(){ openPost(r.arg); });
   }
   if (r.name === 'reels') requestAnimationFrame(setupReels);
   if (!(r.name === 'messages' || r.name === 'reels')) { if (window.__reelObs) { window.__reelObs.disconnect(); window.__reelObs = null; } }
@@ -2422,10 +2955,32 @@ document.addEventListener('click', function(e){
     return;
   }
 
+  if (ui.msgMenu && !(e.target.closest && e.target.closest('.msg-menu, .msg-more'))){
+    ui.msgMenu = null;
+    refreshOpenChat();
+  }
   var el = e.target.closest ? e.target.closest('[data-act]') : null;
   if (el){
     var act = el.getAttribute('data-act');
     var postId = el.getAttribute('data-post');
+    if (act === 'msg-menu'){ var mmid = el.getAttribute('data-id'); ui.msgMenu = ui.msgMenu === mmid ? null : mmid; refreshOpenChat(); return; }
+    if (act === 'msg-delete'){ hideMessage(el.getAttribute('data-id')); return; }
+    if (act === 'msg-unsend'){ unsendMessage(el.getAttribute('data-id')); return; }
+    if (act === 'msg-edit'){ editMessage(el.getAttribute('data-id')); return; }
+    if (act === 'gmsg-delete'){ hideGroupMessage(el.getAttribute('data-id')); return; }
+    if (act === 'gmsg-unsend'){ unsendGroupMessage(el.getAttribute('data-id')); return; }
+    if (act === 'gmsg-edit'){ editGroupMessage(el.getAttribute('data-id')); return; }
+    if (act === 'create-group'){ createGroup(); return; }
+    if (act === 'leave-group'){ leaveGroup(el.getAttribute('data-group')); return; }
+    if (act === 'enable-notifications'){ askNotifyPermission(); return; }
+    if (act === 'test-ring'){ startRing('incoming'); setTimeout(stopRing, 2600); return; }
+    if (act === 'toggle-close-friend'){ toggleCloseFriend(el.getAttribute('data-handle')); return; }
+    if (act === 'close-friend-remove'){ removeCloseFriend(el.getAttribute('data-handle')); return; }
+    if (act === 'block-user'){ blockUser(el.getAttribute('data-handle')); return; }
+    if (act === 'unblock-user'){ unblockUser(el.getAttribute('data-handle')); return; }
+    if (act === 'remove-follower'){ removeFollower(el.getAttribute('data-handle')); return; }
+    if (act === 'story-delete'){ deleteStory(el.getAttribute('data-id')); return; }
+    if (act === 'show-whatsnew'){ maybeShowWhatsNew(true); return; }
     if (act === 'auth-mode'){
       ui.authMode = ui.authMode === 'signup' ? 'signin' : 'signup';
       ui.authError = '';
@@ -2438,9 +2993,10 @@ document.addEventListener('click', function(e){
     if (act === 'open-post') { openPost(postId); return; }
     if (act === 'view-all-comments') { openPost(postId); return; }
     if (act === 'comment'){
-      var card = el.closest('.post') || document;
+      var card = el.closest('.post') || el.closest('.sheet') || document;
       var input = card.querySelector('.add-comment input');
       if (input){ input.scrollIntoView({ block: 'center', behavior: 'smooth' }); input.focus(); }
+      else if (postId) openPost(postId);
       return;
     }
     if (act === 'close-overlay' || act === 'close-story') { closeOverlay(); return; }
@@ -2572,6 +3128,22 @@ document.addEventListener('submit', function(e){
       });
     return;
   }
+  if (form.id === 'group-form'){
+    e.preventDefault();
+    var gbody = form.querySelector('input[name="body"]');
+    var gtext = (gbody.value || '').trim();
+    if (!gtext || !me) return;
+    var gid = form.getAttribute('data-group');
+    gbody.value = '';
+    sb.from('swet_group_messages').insert({ group_id: gid, sender: me.id, body: gtext }).select(GMSG_SELECT).single().then(function(r){
+      if (r.error){ toast('Could not send: ' + r.error.message); return; }
+      mergeGroupMessages([r.data]);
+      sendOn('swet-group-' + gid, 'message', r.data);
+      var gbox = document.getElementById('group-messages');
+      if (gbox){ gbox.innerHTML = groupMessagesHtml(gid); window.scrollTo(0, document.body.scrollHeight); }
+    });
+    return;
+  }
   if (form.id === 'auth-form'){
     e.preventDefault();
     if (ui.busy) return;
@@ -2614,6 +3186,11 @@ document.addEventListener('input', function(e){
     if (res) res.innerHTML = exploreResults();
     return;
   }
+  if (t.id === 'ring-vol'){
+    try { localStorage.setItem('swet.ringVol', String(Number(t.value) / 100)); } catch (e) {}
+    return;
+  }
+  if (t.name === 'body'){ sendTyping(); return; }
   if (t.id === 'caption'){ ui.draft.caption = t.value; return; }
   if (t.id === 'story-text'){ storyDraft().text = t.value; return; }
   if (t.id === 'location'){ ui.draft.location = t.value; return; }
@@ -2626,6 +3203,15 @@ document.addEventListener('input', function(e){
 
 document.addEventListener('change', function(e){
   var t = e.target;
+  if (t && t.id === 'set-private'){
+    if (!me) return;
+    me.is_private = !!t.checked;
+    sb.from('swet_profiles').update({ is_private: me.is_private }).eq('id', me.id).then(function(r){ if (r.error) toast('Could not save'); });
+    toast(me.is_private ? 'Account is now private' : 'Account is now public');
+    return;
+  }
+  if (t && t.id === 'story-close'){ storyDraft().audience = t.checked ? 'close' : 'public'; return; }
+  if (t && t.id === 'cf-add' && t.value){ toggleCloseFriend(t.value); return; }
   if (t && t.id === 'chat-image-input' && t.files && t.files[0]){
     var cf = t.files[0];
     if (!/^image\//.test(cf.type)){ toast('Pick an image'); t.value = ''; return; }
@@ -2682,19 +3268,178 @@ window.addEventListener('hashchange', function(){
   render();
 });
 
+/* ---------- message actions, groups, close friends, blocks ---------- */
+function messageById(id){ for (var i = 0; i < (state.messages || []).length; i++) if (state.messages[i].id === id) return state.messages[i]; return null; }
+function groupMessageById(id){ for (var i = 0; i < (state.groupMessages || []).length; i++) if (state.groupMessages[i].id === id) return state.groupMessages[i]; return null; }
+function editMessage(id){
+  var m = messageById(id); if (!m || m.sender !== me.id) return;
+  var nv = window.prompt('Edit message', m.body || '');
+  if (nv === null) return;
+  nv = nv.trim();
+  if (!nv) { ui.msgMenu = null; refreshOpenChat(); return; }
+  if (nv === m.body) { ui.msgMenu = null; refreshOpenChat(); return; }
+  var now = new Date().toISOString();
+  sb.from('swet_messages').update({ body: nv, edited_at: now }).eq('id', id).then(function(r){
+    if (r.error){ toast('Could not edit: ' + r.error.message); return; }
+    m.body = nv; m.edited_at = now;
+    ui.msgMenu = null; refreshOpenChat();
+    sendOn('swet-msg-' + m.recipient, 'edit', { id: id, body: nv, edited_at: now });
+  });
+}
+function unsendMessage(id){
+  var m = messageById(id); if (!m || m.sender !== me.id) return;
+  if (!window.confirm('Unsend this message for everyone?')) return;
+  var now = new Date().toISOString();
+  sb.from('swet_messages').update({ deleted_at: now, body: '', image_url: '', audio_url: '' }).eq('id', id).then(function(r){
+    if (r.error){ toast('Could not unsend'); return; }
+    m.deleted_at = now; m.body = ''; m.image_url = ''; m.audio_url = '';
+    ui.msgMenu = null; refreshOpenChat();
+    sendOn('swet-msg-' + m.recipient, 'unsend', { id: id, deleted_at: now });
+  });
+}
+function hideMessage(id){
+  ui.msgMenu = null;
+  state.hiddenIds = state.hiddenIds || new Set();
+  state.hiddenIds.add(id);
+  sb.from('swet_message_hidden').insert({ message_id: id, user_id: me.id }).then(function(){});
+  refreshOpenChat();
+}
+function editGroupMessage(id){
+  var m = groupMessageById(id); if (!m || m.sender !== me.id) return;
+  var nv = window.prompt('Edit message', m.body || '');
+  if (nv === null) return;
+  nv = nv.trim();
+  if (!nv){ ui.msgMenu = null; refreshOpenChat(); return; }
+  var now = new Date().toISOString();
+  sb.from('swet_group_messages').update({ body: nv, edited_at: now }).eq('id', id).then(function(r){
+    if (r.error){ toast('Could not edit: ' + r.error.message); return; }
+    m.body = nv; m.edited_at = now;
+    ui.msgMenu = null; refreshOpenChat();
+    sendOn('swet-group-' + m.group_id, 'edit', { id: id, body: nv, edited_at: now });
+  });
+}
+function unsendGroupMessage(id){
+  var m = groupMessageById(id); if (!m || m.sender !== me.id) return;
+  if (!window.confirm('Unsend this message for everyone?')) return;
+  var now = new Date().toISOString();
+  sb.from('swet_group_messages').update({ deleted_at: now, body: '', image_url: '', audio_url: '' }).eq('id', id).then(function(r){
+    if (r.error){ toast('Could not unsend'); return; }
+    m.deleted_at = now; m.body = '';
+    ui.msgMenu = null; refreshOpenChat();
+    sendOn('swet-group-' + m.group_id, 'unsend', { id: id, deleted_at: now });
+  });
+}
+function hideGroupMessage(id){
+  ui.msgMenu = null;
+  state.groupHiddenIds = state.groupHiddenIds || new Set();
+  state.groupHiddenIds.add(id);
+  sb.from('swet_group_hidden').insert({ message_id: id, user_id: me.id }).then(function(){});
+  refreshOpenChat();
+}
+async function createGroup(){
+  var nameEl = document.getElementById('group-name');
+  var name = ((nameEl && nameEl.value) || '').trim() || 'New group';
+  var picks = [];
+  document.querySelectorAll('.group-pick:checked').forEach(function(c){ picks.push(c.value); });
+  if (!picks.length){ toast('Pick at least one person'); return; }
+  var memberIds = [me.id];
+  picks.forEach(function(h){ var p = profileByHandle(h); if (p && p.id !== me.id) memberIds.push(p.id); });
+  var g = await sb.from('swet_groups').insert({ name: name, created_by: me.id }).select('id, name, created_by, created_at').single();
+  if (g.error){ toast('Could not create group: ' + g.error.message); return; }
+  var rows = memberIds.map(function(uid){ return { group_id: g.data.id, user_id: uid }; });
+  var gm = await sb.from('swet_group_members').insert(rows);
+  if (gm.error){ toast('Could not add members'); return; }
+  state.groups = state.groups || [];
+  state.groups.push(g.data);
+  state.groupMembers = state.groupMembers || [];
+  rows.forEach(function(r){ state.groupMembers.push(r); });
+  subscribeGroupChannel(g.data.id);
+  toast('Group created');
+  location.hash = '#/group/' + g.data.id;
+  render();
+}
+async function leaveGroup(gid){
+  if (!gid) return;
+  if (!window.confirm('Leave this group?')) return;
+  var r = await sb.from('swet_group_members').delete().eq('group_id', gid).eq('user_id', me.id);
+  if (r.error){ toast('Could not leave'); return; }
+  state.groups = (state.groups || []).filter(function(g){ return g.id !== gid; });
+  state.groupMembers = (state.groupMembers || []).filter(function(m){ return !(m.group_id === gid && m.user_id === me.id); });
+  location.hash = '#/messages';
+  render();
+}
+function toggleCloseFriend(handle){
+  var p = profileByHandle(handle); if (!p || !me) return;
+  if (isCloseFriend(p.id)){
+    state.closeFriends = (state.closeFriends || []).filter(function(c){ return !(c.owner === me.id && c.friend === p.id); });
+    sb.from('swet_close_friends').delete().eq('owner', me.id).eq('friend', p.id).then(function(){});
+    toast('Removed from close friends');
+  } else {
+    state.closeFriends = state.closeFriends || [];
+    state.closeFriends.push({ owner: me.id, friend: p.id });
+    sb.from('swet_close_friends').insert({ owner: me.id, friend: p.id }).then(function(r){ if (r.error) toast('Could not add close friend'); });
+    toast('Added to close friends');
+  }
+  render();
+}
+function removeCloseFriend(handle){
+  var p = profileByHandle(handle); if (!p || !isCloseFriend(p.id)) return;
+  toggleCloseFriend(handle);
+}
+async function blockUser(handle){
+  var p = profileByHandle(handle); if (!p || !me) return;
+  if (!window.confirm('Block @' + p.handle + '?')) return;
+  state.blocks = state.blocks || [];
+  state.blocks.push({ blocker: me.id, blocked: p.id });
+  await sb.from('swet_blocks').insert({ blocker: me.id, blocked: p.id });
+  await sb.from('swet_follows').delete().eq('follower', me.id).eq('following', p.id);
+  await sb.from('swet_follows').delete().eq('follower', p.id).eq('following', me.id);
+  state.follows = (state.follows || []).filter(function(f){ return !((f.follower === me.id && f.following === p.id) || (f.follower === p.id && f.following === me.id)); });
+  state.closeFriends = (state.closeFriends || []).filter(function(c){ return !((c.owner === me.id && c.friend === p.id) || (c.owner === p.id && c.friend === me.id)); });
+  toast('@' + p.handle + ' blocked');
+  render();
+}
+async function unblockUser(handle){
+  var p = profileByHandle(handle); if (!p || !me) return;
+  state.blocks = (state.blocks || []).filter(function(b){ return !(b.blocker === me.id && b.blocked === p.id); });
+  await sb.from('swet_blocks').delete().eq('blocker', me.id).eq('blocked', p.id);
+  toast('@' + p.handle + ' unblocked');
+  render();
+}
+async function removeFollower(handle){
+  var p = profileByHandle(handle); if (!p || !me) return;
+  var r = await sb.from('swet_follows').delete().eq('follower', p.id).eq('following', me.id);
+  if (r.error){ toast('Could not remove follower'); return; }
+  state.follows = (state.follows || []).filter(function(f){ return !(f.follower === p.id && f.following === me.id); });
+  toast('Removed @' + p.handle + ' from followers');
+  render();
+}
+async function deleteStory(id){
+  if (!id) return;
+  if (!window.confirm('Delete this story?')) return;
+  var r = await sb.from('swet_stories').delete().eq('id', id).eq('author', me.id);
+  if (r.error){ toast('Could not delete story'); return; }
+  state.stories = (state.stories || []).filter(function(s){ return s.id !== id; });
+  closeOverlay();
+  toast('Story deleted');
+  render();
+}
+
 /* ---------- update announcement for everyone who already has the app ---------- */
-var APP_VERSION = 'swet-2026-12-28-v8';
+var APP_VERSION = 'swet-2026-12-29-v9';
 var WHATS_NEW = [
-  'Call ringtone — your phone now rings and vibrates when someone calls you.',
-  'Clearer call audio — both sides can hear each other, and calls connect faster.',
-  'Instant messages — new messages arrive right away and show a badge on the Messages icon.',
-  'All accounts — every account now appears in Explore under All accounts.'
+  'Messages — edit, unsend, delete for me, Seen ticks and a typing indicator.',
+  'Groups — create a group chat with anyone on Swet.',
+  'Settings — notifications, ringtone volume, close friends and blocked accounts.',
+  'Close friends stories, blocking, removing followers and deleting your story.',
+  'Reels and posts — comment and share straight from the reel screen.',
+  'Louder call ringtone and pop-up notifications.'
 ];
-function maybeShowWhatsNew(){
+function maybeShowWhatsNew(force){
   if (!me) return;
   var seen = '';
   try { seen = localStorage.getItem('swet.seenVersion') || ''; } catch (e) {}
-  if (seen === APP_VERSION) return;
+  if (!force && seen === APP_VERSION) return;
   try { localStorage.setItem('swet.seenVersion', APP_VERSION); } catch (e) {}
   var ov = document.getElementById('overlay');
   ov.hidden = false;
@@ -2736,6 +3481,7 @@ async function boot(){
   setInterval(refreshMessages, 3000);
   setInterval(refreshPeople, 10000);
   setInterval(refreshContent, 12000);
+  setInterval(refreshGroups, 8000);
   if ('serviceWorker' in navigator){ navigator.serviceWorker.getRegistration().then(function(r){ if (r && r.update) r.update().catch(function(){}); }).catch(function(){}); }
   sb.auth.onAuthStateChange(function(evt, sess){
     if (evt === 'SIGNED_OUT'){
