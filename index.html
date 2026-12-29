@@ -461,6 +461,30 @@ a.stat:hover span{text-decoration:underline}
 .swatch-violet{background:linear-gradient(135deg,#e4dcff,#6a4ce0)}
 .swatch-coffee{background:linear-gradient(135deg,#3a2b1e,#b57945)}
 .sheet.theme-sheet{height:auto;max-height:82vh}
+
+/* ---------- music ---------- */
+.song-picked{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.song-picked .song-chip{margin:0}
+.song-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;background:var(--chip);color:var(--text);padding:6px 12px;font-size:12.5px;font-weight:600;margin:6px 14px 2px}
+.song-chip svg{width:15px;height:15px}
+.song-chip.playing{border-color:var(--accent);color:var(--accent)}
+.reel-meta .song-chip{margin:0 0 6px;background:rgba(0,0,0,.35);border-color:rgba(255,255,255,.35);color:#fff}
+.story-song{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#fff}
+.story-song svg{width:13px;height:13px}
+.sheet.song-sheet{height:auto;max-height:86vh}
+.song-note{margin:0;padding:6px 16px 2px;font-size:12px;color:var(--muted)}
+.song-list{display:flex;flex-direction:column;padding:8px 14px 10px;gap:6px;overflow-y:auto}
+.song-item{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:14px;padding:6px 8px}
+.song-item.on{border-color:var(--accent)}
+.song-main{display:flex;align-items:center;gap:10px;flex:1;border:0;background:none;color:var(--text);text-align:left;padding:4px;min-width:0}
+.song-disc{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#0095f6,#6a4ce0);color:#fff;display:grid;place-items:center;flex:0 0 auto}
+.song-disc svg{width:18px;height:18px}
+.song-name{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.song-name b{font-size:13.5px}
+.song-name span{font-size:11px;color:var(--muted)}
+.song-play{width:38px;height:38px;border-radius:50%;border:0;background:var(--chip);color:var(--text);display:grid;place-items:center;flex:0 0 auto}
+.song-play svg{width:16px;height:16px}
+.song-foot{display:flex;justify-content:center;padding:0 0 16px}
 </style>
 </head>
 <body>
@@ -534,7 +558,7 @@ var createClient = window.supabaseCreateClient;
 var CFG = window.SWET_CONFIG || {};
 var sb = createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true } });
 
-var POST_SELECT = 'id, caption, location, image_url, video_url, created_at, ' +
+var POST_SELECT = 'id, caption, location, image_url, video_url, song, created_at, ' +
   'author:swet_profiles!swet_posts_author_fkey(id, handle, name, avatar_url), ' +
   'likes:swet_likes(user_id, created_at), ' +
   'comments:swet_comments(id, text, created_at, author:swet_profiles!swet_comments_author_fkey(id, handle, name, avatar_url))';
@@ -669,6 +693,7 @@ function icon(name, filled){
   else if (name === 'video') body = '<path d="M21.5 7.6 15 12l6.5 4.4V7.6z"/><rect x="2.5" y="5.5" width="12.5" height="13" rx="3"/>';
   else if (name === 'mic') body = '<rect x="9" y="2.3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>';
   else if (name === 'image') body = '<rect x="3.2" y="4.5" width="17.6" height="15" rx="3.5"/><circle cx="8.8" cy="9.8" r="1.6"/><path d="m4.5 17.5 4.8-4.6 3.6 3.4 2.6-2.3 4 3.5"/>';
+  else if (name === 'music') body = '<path d="M9.5 18.2V5.6l9.4-2v12.6"/><circle cx="6.9" cy="18.2" r="2.6"/><circle cx="16.3" cy="16.2" r="2.6"/>';
   else if (name === 'theme') body = '<path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.1 0 1.8-.7 1.8-1.6 0-.5-.2-.8-.4-1.1-.2-.3-.4-.6-.4-1 0-.9.7-1.6 1.6-1.6h1.7A4.5 4.5 0 0 0 20.8 11c0-4.3-4-7.8-8.8-7.8z"/><circle cx="7.6" cy="11" r="1.1" fill="currentColor"/><circle cx="10.4" cy="7.3" r="1.1" fill="currentColor"/><circle cx="14.2" cy="7.6" r="1.1" fill="currentColor"/>';
   else if (name === 'gear') body = '<circle cx="12" cy="12" r="3.1"/><path d="M19.4 13.6a7.6 7.6 0 0 0 0-3.2l2-1.5-2-3.4-2.3 1a7.6 7.6 0 0 0-2.7-1.6L14 2.4h-4l-.4 2.5a7.6 7.6 0 0 0-2.7 1.6l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3.2l-2 1.5 2 3.4 2.3-1a7.6 7.6 0 0 0 2.7 1.6l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.7-1.6l2.3 1 2-3.4z"/>';
   else if (name === 'more') body = '<circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/>';
@@ -835,6 +860,7 @@ function postHtml(p, allComments){
     '<div class="meta">' +
       '<div class="likes" data-likes="' + p.id + '">' + likesText(p) + '</div>' +
       (p.caption ? '<p class="caption"><a class="name" href="#/profile/' + esc(u.handle) + '">' + esc(u.handle) + '</a>' + rich(p.caption) + '</p>' : '') +
+      (p.song ? '<button class="song-chip" type="button" data-act="toggle-song" data-song="' + esc(p.song) + '">' + icon('music') + ' ' + esc(songName(p.song)) + '</button>' : '') +
       '<div class="comments-block" data-comments="' + p.id + '" data-all="' + (allComments ? '1' : '0') + '">' + commentsHtml(p, allComments) + '</div>' +
       '<form class="add-comment" data-act="comment-form" data-post="' + p.id + '">' +
         '<input type="text" name="text" placeholder="Add a comment…" aria-label="Add a comment" autocomplete="off" maxlength="300">' +
@@ -1046,6 +1072,143 @@ function viewSettings(){
   return html;
 }
 
+/* ---------- music library (original synth loops, works offline & no copyright issues) ---------- */
+var SONGS = [
+  { id: 'sunny', name: 'Sunny Day', mood: 'Bright · Pop', bpm: 112, root: 60, chords: [[0,4,7],[5,9,12],[7,11,14],[0,4,7]], melody: [12,14,16,14,12,9,7,9, 12,16,19,16,14,12,9,-1, 7,9,12,14,12,9,7,4, 0,4,7,9,7,4,0,-1] },
+  { id: 'chill', name: 'Chill Vibes', mood: 'Calm · Lo-fi', bpm: 84, root: 57, chords: [[0,3,7],[5,8,12],[8,12,15],[3,7,10]], melody: [-1,7,10,12,10,7,-1,5, 8,10,12,15,12,10,8,-1, 7,8,10,12,10,8,7,-1, 5,7,8,10,8,7,5,-1] },
+  { id: 'night', name: 'Night Drive', mood: 'Late night · Synth', bpm: 100, root: 55, chords: [[0,3,7],[8,12,15],[5,8,12],[3,7,10]], melody: [12,12,15,12,10,7,10,-1, 15,15,17,15,12,10,12,-1, 10,12,15,17,15,12,10,-1, 7,10,12,10,7,5,7,-1] },
+  { id: 'bounce', name: 'Bounce', mood: 'Upbeat · Dance', bpm: 126, root: 62, chords: [[0,4,7],[7,11,14],[9,12,16],[5,9,12]], melody: [12,-1,12,14,16,-1,14,12, 19,-1,16,14,12,-1,9,12, 14,-1,14,16,19,-1,16,14, 12,-1,9,7,9,-1,12,-1] },
+  { id: 'love', name: 'Slow Love', mood: 'Romantic · Soft', bpm: 76, root: 58, chords: [[0,4,7],[5,9,12],[2,5,9],[7,11,14]], melody: [12,14,16,14,12,9,12,-1, 17,16,14,12,14,12,9,-1, 14,16,17,16,14,12,9,-1, 9,12,14,12,9,7,9,-1] },
+  { id: 'party', name: 'Party Time', mood: 'Hype · Party', bpm: 128, root: 63, chords: [[0,4,7],[7,11,14],[5,9,12],[0,4,7]], melody: [12,12,15,15,19,19,15,15, 17,17,14,14,12,12,7,7, 12,12,15,15,19,19,15,15, 14,14,17,17,12,12,-1,-1] },
+  { id: 'dreamy', name: 'Dreamy', mood: 'Dreamy · Ambient', bpm: 70, root: 56, chords: [[0,4,7],[5,9,12],[9,12,16],[7,11,14]], melody: [12,-1,-1,14,-1,16,-1,-1, 17,-1,16,-1,14,-1,-1,-1, 12,-1,14,-1,16,-1,19,-1, 17,-1,-1,14,-1,12,-1,-1] },
+  { id: 'focus', name: 'Focus', mood: 'Study · Instrumental', bpm: 90, root: 59, chords: [[0,4,7],[2,5,9],[0,4,7],[7,11,14]], melody: [12,-1,7,-1,12,-1,14,-1, 12,-1,7,-1,9,-1,7,-1, 12,-1,7,-1,12,-1,14,-1, 16,-1,14,-1,12,-1,7,-1] }
+];
+var songBuffers = {};
+var currentSong = { id: null, src: null, gain: null };
+function songById(id){ for (var i = 0; i < SONGS.length; i++) if (SONGS[i].id === id) return SONGS[i]; return null; }
+function songName(id){ var s = songById(id); return s ? s.name : (id || ''); }
+function midiFreq(m){ return 440 * Math.pow(2, (m - 69) / 12); }
+function buildSongBuffer(song){
+  if (songBuffers[song.id]) return Promise.resolve(songBuffers[song.id]);
+  return new Promise(function(resolve){
+    try {
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!OAC){ resolve(null); return; }
+      var sr = 22050;
+      var beat = 60 / song.bpm;
+      var bars = song.chords.length;
+      var lenSec = beat * 4 * bars;
+      var oac = new OAC(1, Math.ceil(sr * lenSec), sr);
+      var master = oac.createGain(); master.gain.value = 0.5; master.connect(oac.destination);
+      for (var b = 0; b < bars; b++){
+        var chord = song.chords[b];
+        var bt0 = b * beat * 4, bt1 = bt0 + beat * 4;
+        for (var k = 0; k < chord.length; k++){
+          var o = oac.createOscillator(), g = oac.createGain();
+          o.type = 'sine'; o.frequency.value = midiFreq(song.root + chord[k]);
+          g.gain.setValueAtTime(0.0001, bt0);
+          g.gain.exponentialRampToValueAtTime(0.1, bt0 + 0.08);
+          g.gain.setValueAtTime(0.08, Math.max(bt0 + 0.1, bt1 - 0.12));
+          g.gain.exponentialRampToValueAtTime(0.0001, bt1);
+          o.connect(g); g.connect(master); o.start(bt0); o.stop(bt1 + 0.02);
+        }
+        var bo = oac.createOscillator(), bg = oac.createGain();
+        bo.type = 'triangle'; bo.frequency.value = midiFreq(song.root - 24 + (chord[0] % 12));
+        bg.gain.setValueAtTime(0.0001, bt0);
+        bg.gain.exponentialRampToValueAtTime(0.17, bt0 + 0.03);
+        bg.gain.setValueAtTime(0.15, bt1 - 0.15);
+        bg.gain.exponentialRampToValueAtTime(0.0001, bt1);
+        bo.connect(bg); bg.connect(master); bo.start(bt0); bo.stop(bt1 + 0.02);
+      }
+      for (var kb = 0; kb < bars * 4; kb += 2){
+        var ko = oac.createOscillator(), kg = oac.createGain();
+        var kt = kb * beat;
+        ko.type = 'sine';
+        ko.frequency.setValueAtTime(120, kt);
+        ko.frequency.exponentialRampToValueAtTime(45, kt + 0.12);
+        kg.gain.setValueAtTime(0.28, kt);
+        kg.gain.exponentialRampToValueAtTime(0.0001, kt + 0.16);
+        ko.connect(kg); kg.connect(master); ko.start(kt); ko.stop(kt + 0.2);
+      }
+      var step = beat / 2;
+      for (var m = 0; m < song.melody.length; m++){
+        if (song.melody[m] < 0) continue;
+        var mo = oac.createOscillator(), mg = oac.createGain();
+        mo.type = 'square'; mo.frequency.value = midiFreq(song.root + 12 + song.melody[m]);
+        var mt = m * step;
+        mg.gain.setValueAtTime(0.0001, mt);
+        mg.gain.exponentialRampToValueAtTime(0.075, mt + 0.02);
+        mg.gain.exponentialRampToValueAtTime(0.0001, mt + step * 0.9);
+        mo.connect(mg); mg.connect(master); mo.start(mt); mo.stop(mt + step);
+      }
+      var p = oac.startRendering();
+      p.then(function(buf){ songBuffers[song.id] = buf; resolve(buf); }).catch(function(){ resolve(null); });
+    } catch (e) { resolve(null); }
+  });
+}
+function stopSong(){
+  if (currentSong.src){
+    try { currentSong.src.stop(); } catch (e) {}
+    try { currentSong.src.disconnect(); } catch (e) {}
+    currentSong.src = null;
+  }
+  if (currentSong.gain){ try { currentSong.gain.disconnect(); } catch (e) {} currentSong.gain = null; }
+  currentSong.id = null;
+  var els = document.querySelectorAll('.song-chip.playing');
+  for (var i = 0; i < els.length; i++) els[i].classList.remove('playing');
+}
+function playSong(id){
+  var song = songById(id); if (!song) return;
+  var ctx = ensureAudio(); if (!ctx) return;
+  buildSongBuffer(song).then(function(buf){
+    if (!buf) return;
+    stopSong();
+    try {
+      var src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      var g = ctx.createGain(); g.gain.value = 0.6;
+      src.connect(g); g.connect(ctx.destination);
+      src.start();
+      currentSong.id = id; currentSong.src = src; currentSong.gain = g;
+      var els = document.querySelectorAll('.song-chip[data-song="' + id + '"]');
+      for (var i = 0; i < els.length; i++) els[i].classList.add('playing');
+    } catch (e) {}
+  });
+}
+function toggleSong(id){
+  if (!id) return;
+  if (currentSong.id === id){ stopSong(); toast('Music paused'); }
+  else { playSong(id); toast('Playing: ' + songName(id)); }
+}
+function openSongPicker(kind){
+  var current = kind === 'story' ? (storyDraft().song || '') : (ui.draft.song || '');
+  var ov = document.getElementById('overlay');
+  ov.className = 'overlay backdrop';
+  ov.hidden = false;
+  ov.innerHTML = '<div class="sheet song-sheet" role="dialog" aria-modal="true">' +
+    '<div class="sheet-head"><button class="icon-btn" type="button" data-act="close-overlay" aria-label="Close">' + icon('close') + '</button><h2 class="sheet-title">Choose music</h2></div>' +
+    '<p class="song-note">Every song works on posts, reels and stories. Tap play to preview.</p>' +
+    '<div class="song-list">' + SONGS.map(function(sg){
+      return '<div class="song-item' + (sg.id === current ? ' on' : '') + '">' +
+        '<button class="song-main" type="button" data-act="pick-song" data-kind="' + kind + '" data-song="' + sg.id + '">' +
+          '<span class="song-disc">' + icon('music') + '</span>' +
+          '<span class="song-name"><b>' + esc(sg.name) + '</b><span>' + esc(sg.mood || '') + '</span></span>' +
+        '</button>' +
+        '<button class="song-play" type="button" data-act="preview-song" data-song="' + sg.id + '" aria-label="Preview ' + esc(sg.name) + '">' + icon('play') + '</button>' +
+      '</div>';
+    }).join('') + '</div>' +
+    '<div class="song-foot"><button class="btn ghost small" type="button" data-act="stop-song">Stop preview</button></div>' +
+  '</div>';
+  document.body.classList.add('no-scroll');
+}
+function songRowHtml(kind, currentId){
+  if (currentId){
+    return '<div class="song-picked"><button class="song-chip" type="button" data-act="toggle-song" data-song="' + esc(currentId) + '">' + icon('music') + ' ' + esc(songName(currentId)) + '</button>' +
+      '<button class="btn ghost small" type="button" data-act="open-song-picker" data-kind="' + kind + '">Change</button>' +
+      '<button class="btn ghost small" type="button" data-act="clear-song" data-kind="' + kind + '">Remove</button></div>';
+  }
+  return '<div class="song-picked"><button class="btn ghost small" type="button" data-act="open-song-picker" data-kind="' + kind + '">' + icon('music') + ' Add music</button></div>';
+}
+
 /* ---------- photo editor (crop / rotate / zoom / filters) for posts and stories ---------- */
 var PHOTO_FILTERS = ['none', 'warm', 'cool', 'bw', 'bright', 'fade'];
 var PHOTO_FILTER_NAMES = { none: 'Original', warm: 'Warm', cool: 'Cool', bw: 'B&W', bright: 'Bright', fade: 'Fade' };
@@ -1189,7 +1352,7 @@ function editCancel(){
 
 /* ---------- story composer ---------- */
 function storyDraft(){
-  if (!ui.storyDraft) ui.storyDraft = { file: null, url: null, text: '', audience: 'public' };
+  if (!ui.storyDraft) ui.storyDraft = { file: null, url: null, text: '', audience: 'public', song: '' };
   return ui.storyDraft;
 }
 function viewNewStory(){
@@ -1203,6 +1366,7 @@ function viewNewStory(){
       (d.file ? '<button class="btn ghost" type="button" data-act="edit-photo">Edit photo</button>' : '') +
       (d.file ? '<button class="btn ghost" type="button" data-act="story-remove-photo">Remove</button>' : '') +
     '</div>' +
+    songRowHtml('story', d.song || '') +
     '<div class="field"><label for="story-text">Text (optional)</label><input id="story-text" type="text" maxlength="120" value="' + esc(d.text) + '" placeholder="Add a caption…"></div>' +
     '<label class="switch-row"><input type="checkbox" id="story-close"' + (d.audience === 'close' ? ' checked' : '') + '><span>Close friends only</span></label>' +
     '<button class="btn full" type="button" data-act="publish-story"' + (ui.publishing ? ' disabled' : '') + '>' + (ui.publishing ? 'Sharing…' : 'Share to story') + '</button>' +
@@ -1224,11 +1388,11 @@ async function publishStory(){
       if (up.error){ ui.publishing = false; toast('Story upload failed: ' + up.error.message); render(); return; }
       mediaUrl = sb.storage.from('swet-media').getPublicUrl(path).data.publicUrl;
     }
-    var ins = await sb.from('swet_stories').insert({ author: me.id, media_url: mediaUrl, text: (d.text || '').trim(), audience: d.audience === 'close' ? 'close' : 'public' });
+    var ins = await sb.from('swet_stories').insert({ author: me.id, media_url: mediaUrl, text: (d.text || '').trim(), audience: d.audience === 'close' ? 'close' : 'public', song: d.song || '' });
     if (ins.error){ ui.publishing = false; toast('Could not share story: ' + ins.error.message); render(); return; }
     ui.publishing = false;
     if (d.url) URL.revokeObjectURL(d.url);
-    ui.storyDraft = { file: null, url: null, text: '', audience: 'public' };
+    ui.storyDraft = { file: null, url: null, text: '', audience: 'public', song: '' };
     toast('Story shared');
     await loadAll();
     if (window.location.hash === '#/home' || window.location.hash === '') render(); else window.location.hash = '#/home';
@@ -1241,7 +1405,7 @@ async function publishStory(){
 }
 
 /* ---------- create ---------- */
-function newDraft(){ return { file: null, url: null, kind: '', caption: '', location: '' }; }
+function newDraft(){ return { file: null, url: null, kind: '', caption: '', location: '', song: '' }; }
 function viewCreate(){
   var d = ui.draft;
   var preview;
@@ -1257,6 +1421,7 @@ function viewCreate(){
       (d.file && !isVideo ? '<button class="btn ghost" type="button" data-act="edit-photo">Edit photo</button>' : '') +
       (d.file ? '<button class="btn ghost" type="button" data-act="remove-photo">Remove</button>' : '') +
     '</div>' +
+    songRowHtml('post', d.song || '') +
     '<div class="field"><label for="caption">Caption</label><textarea id="caption" placeholder="Write a caption… add #tags" maxlength="500">' + esc(d.caption) + '</textarea></div>' +
     '<div class="field"><label for="location">Location (optional)</label><input id="location" type="text" value="' + esc(d.location) + '" placeholder="Add a location" maxlength="60"></div>' +
     '<button class="btn full" type="button" data-act="publish"' + (ui.publishing ? ' disabled' : '') + '>' + (ui.publishing ? 'Sharing…' : (isVideo ? 'Share reel' : 'Share post')) + '</button>' +
@@ -1540,6 +1705,7 @@ function viewReels(){
         '</div>' +
         '<div class="reel-meta">' +
           '<a class="reel-user" href="#/profile/' + esc(u.handle) + '">' + avatar(u.handle, u.name || u.handle, 30, u.avatar_url) + '<b>' + esc(u.handle) + '</b></a>' +
+          (p.song ? '<button class="song-chip" type="button" data-act="toggle-song" data-song="' + esc(p.song) + '">' + icon('music') + ' ' + esc(songName(p.song)) + '</button>' : '') +
           (p.caption ? '<p>' + rich(p.caption) + '</p>' : '') +
         '</div>' +
       '</div>' +
@@ -1822,7 +1988,7 @@ async function publish(){
       var pub = sb.storage.from('swet-media').getPublicUrl(path).data.publicUrl;
       if (isVideo) videoUrl = pub; else imageUrl = pub;
     }
-    var ins = await sb.from('swet_posts').insert({ author: me.id, caption: caption, location: loc, image_url: imageUrl, video_url: videoUrl });
+    var ins = await sb.from('swet_posts').insert({ author: me.id, caption: caption, location: loc, image_url: imageUrl, video_url: videoUrl, song: ui.draft.song || '' });
     if (ins.error){ ui.publishing = false; toast('Could not post: ' + ins.error.message); render(); return; }
     ui.publishing = false;
     ui.draft = newDraft();
@@ -2516,6 +2682,7 @@ function endCall(sendBye){
 /* ---------- overlays ---------- */
 function closeOverlay(){
   clearTimeout(ui.storyTimer);
+  if (ui.story != null) stopSong();
   ui.story = null;
   ui.modalPost = null;
   var ov = document.getElementById('overlay');
@@ -2577,6 +2744,7 @@ function renderStory(){
     '<div class="story-progress">' + bars + '</div>' +
     '<div class="story-head">' + avatar(prof.handle, prof.name || prof.handle, 32, prof.avatar_url) +
       '<span class="name">' + esc(prof.handle) + '</span><span class="time">' + rel(s.created_at) + '</span>' +
+      (s.song ? '<span class="story-song">' + icon('music') + ' ' + esc(songName(s.song)) + '</span>' : '') +
       (me && s.author === me.id ? '<button class="story-del" type="button" data-act="story-delete" data-id="' + esc(s.id) + '">Delete</button>' : '') +
       '<button class="story-close" type="button" data-act="close-story" aria-label="Close story">' + icon('close') + '</button></div>' +
     '<div class="story-nav">' +
@@ -2587,6 +2755,7 @@ function renderStory(){
   document.body.classList.add('no-scroll');
   clearTimeout(ui.storyTimer);
   ui.storyTimer = setTimeout(nextStory, 5000);
+  if (s.song) playSong(s.song); else stopSong();
 }
 function nextStory(){
   if (ui.story == null) return;
@@ -2609,7 +2778,7 @@ async function loadAll(){
     sb.from('swet_follows').select('follower, following, created_at, status').limit(2000),
     sb.from('swet_saved').select('post_id').eq('user_id', me.id).limit(1000),
     sb.from('swet_messages').select(MSG_SELECT).or('sender.eq.' + me.id + ',recipient.eq.' + me.id).order('created_at', { ascending: true }).limit(1000),
-    sb.from('swet_stories').select('id, author, media_url, text, created_at, expires_at, audience').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(200),
+    sb.from('swet_stories').select('id, author, media_url, text, created_at, expires_at, audience, song').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(200),
     sb.from('swet_chats').select('a, b, disappearing, theme').or('a.eq.' + me.id + ',b.eq.' + me.id).limit(200),
     sb.from('swet_blocks').select('blocker, blocked').limit(2000),
     sb.from('swet_close_friends').select('owner, friend').limit(2000),
@@ -3057,7 +3226,7 @@ async function refreshContent(){
   if (!session || !me || document.hidden) return;
   var results = await Promise.all([
     sb.from('swet_posts').select(POST_SELECT).order('created_at', { ascending: false }).limit(200),
-    sb.from('swet_stories').select('id, author, media_url, text, created_at, expires_at').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(200),
+    sb.from('swet_stories').select('id, author, media_url, text, created_at, expires_at, song').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: true }).limit(200),
     sb.from('swet_follows').select('follower, following, created_at, status').limit(2000)
   ]);
   if (results[0].error) return;
@@ -3216,6 +3385,25 @@ document.addEventListener('click', function(e){
   if (el){
     var act = el.getAttribute('data-act');
     var postId = el.getAttribute('data-post');
+    if (act === 'open-song-picker'){ openSongPicker(el.getAttribute('data-kind') || 'post'); return; }
+    if (act === 'preview-song'){ var psId = el.getAttribute('data-song'); if (currentSong.id === psId) stopSong(); else playSong(psId); return; }
+    if (act === 'stop-song'){ stopSong(); return; }
+    if (act === 'pick-song'){
+      var pkKind = el.getAttribute('data-kind') || 'post';
+      var pkSong = el.getAttribute('data-song') || '';
+      if (pkKind === 'story') storyDraft().song = pkSong; else ui.draft.song = pkSong;
+      closeOverlay(); render();
+      playSong(pkSong);
+      toast('Music added: ' + songName(pkSong));
+      return;
+    }
+    if (act === 'clear-song'){
+      var ckKind = el.getAttribute('data-kind') || 'post';
+      if (ckKind === 'story') storyDraft().song = ''; else ui.draft.song = '';
+      stopSong(); render();
+      return;
+    }
+    if (act === 'toggle-song'){ toggleSong(el.getAttribute('data-song')); return; }
     if (act === 'chat-theme'){ var thProf = profileByHandle(el.getAttribute('data-handle')); if (thProf) openThemePicker('dm', thProf.handle, chatTheme(thProf.id)); return; }
     if (act === 'group-theme'){ var thGid = el.getAttribute('data-group'); openThemePicker('group', thGid, groupTheme(thGid)); return; }
     if (act === 'pick-theme-dm'){ setChatTheme(el.getAttribute('data-key'), el.getAttribute('data-theme')); return; }
@@ -3703,11 +3891,11 @@ async function deleteStory(id){
 }
 
 /* ---------- update announcement for everyone who already has the app ---------- */
-var APP_VERSION = 'swet-2026-12-29-v12';
+var APP_VERSION = 'swet-2026-12-29-v13';
 var WHATS_NEW = [
-  'Calls checked — voice and video calls connect with sound in both directions, and the ringtone plays on incoming calls.',
-  'Backup call audio switches on by itself if the normal connection cannot carry sound.',
-  'Everything re-checked: feed, stories, photo editor, messages, groups, themes, settings, notifications and sharing.'
+  'Music — add a song to any post, reel or story: tap Add music, preview the track and pick it.',
+  'All 8 built-in songs work on posts, reels and stories; tap the song chip on a post or reel to play or pause it.',
+  'Stories with music start playing when you open them.'
 ];
 function maybeShowWhatsNew(force){
   if (!me) return;
