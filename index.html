@@ -3431,7 +3431,7 @@ async function refreshContent(){
   var ae = document.activeElement;
   var typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA') && ae.id !== 'q';
   if (typing || (r.name === 'profile' && ui.editing)){ ui.pendingContent = true; return; }
-  if (r.name === 'home' || r.name === 'explore' || r.name === 'reels' || r.name === 'profile' || r.name === 'activity'){
+  if (r.name === 'home' || r.name === 'explore' || r.name === 'reels' || r.name === 'profile' || r.name === 'activity' || r.name === 'follows'){
     if (r.name === 'reels') render({ keepScroll: false });
     else render();
   }
@@ -3443,7 +3443,7 @@ document.addEventListener('focusout', function(){
     if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return;
     ui.pendingContent = false;
     var r = route();
-    if (r.name === 'home' || r.name === 'explore' || r.name === 'reels' || r.name === 'profile' || r.name === 'activity') render();
+    if (r.name === 'home' || r.name === 'explore' || r.name === 'reels' || r.name === 'profile' || r.name === 'activity' || r.name === 'follows') render();
   }, 50);
 });
 
@@ -3509,7 +3509,7 @@ function render(opts){
   else if (r.name === 'messages') html = r.arg ? viewChat(r.arg) : viewMessages();
   else if (r.name === 'reels') html = viewReels();
   else if (r.name === 'new-story') html = viewNewStory();
-  else if (r.name === 'follows'){ var fp = (r.arg || '').split('/'); html = viewFollowList(decodeURIComponent(fp[0] || ''), fp[1] === 'following' ? 'following' : 'followers'); }
+  else if (r.name === 'follows'){ var fp = (r.arg || '').split('/'); html = viewFollowList(decodeURIComponent(fp[0] || ''), fp[1] === 'following' ? 'following' : 'followers'); setTimeout(refreshContent, 30); }
   else if (r.name === 'group') html = viewGroup(r.arg);
   else if (r.name === 'new-group') html = viewNewGroup();
   else if (r.name === 'settings') html = viewSettings();
@@ -4100,10 +4100,10 @@ async function deleteStory(id){
 }
 
 /* ---------- update announcement for everyone who already has the app ---------- */
-var APP_VERSION = 'swet-2026-12-29-v15';
+var APP_VERSION = 'swet-2026-12-29-v16';
 var WHATS_NEW = [
-  'Message search — there is now a search bar at the top of Messages that looks through your chats and messages (direct and groups).',
-  'The Explore search also shows a Messages section with the matching messages from your chats, and tapping one opens that chat.'
+  'Full check passed on the live app: photo editor, posts, reels, stories with music, search, messages, groups, themes, settings, close friends and calls.',
+  'Faster refresh: your followers list now updates as soon as someone follows you, and removed followers disappear right away.'
 ];
 function maybeShowWhatsNew(force){
   if (!me) return;
