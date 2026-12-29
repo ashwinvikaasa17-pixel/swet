@@ -574,7 +574,7 @@ var MSG_SELECT = 'id, sender, recipient, body, created_at, expires_at, image_url
 var GMSG_SELECT = 'id, group_id, sender, body, image_url, audio_url, created_at, edited_at, deleted_at';
 
 var ui = {
-  q: '', tag: 'all', profileTab: 'posts', editing: false, search: null, searchLoading: false,
+  q: '', msgQ: '', tag: 'all', profileTab: 'posts', editing: false, search: null, searchLoading: false,
   draft: null, modalPost: null, story: null, storyTimer: null,
   lastRoute: null, authMode: 'signin', authError: '', busy: false, publishing: false, loading: false, installPrompt: null
 };
@@ -1066,6 +1066,7 @@ async function runSearch(){
   }
   out.hashtags = tagList;
   out.songs = SONGS.filter(function(sg){ return (sg.name + ' ' + (sg.mood || '')).toLowerCase().indexOf(lq) !== -1; });
+  out.messages = localMessageMatches(q).slice(0, 12);
   out.loading = false;
   var el = document.getElementById('explore-results');
   if (el) el.innerHTML = exploreResults();
@@ -1093,6 +1094,10 @@ function exploreResults(){
           '<button class="song-play" type="button" data-act="preview-song" data-song="' + sg.id + '" aria-label="Preview ' + esc(sg.name) + '">' + icon('play') + '</button></div>';
       }).join('');
     }
+    var msgMatches = s && s.messages ? s.messages : localMessageMatches(q).slice(0, 12);
+    if (msgMatches.length){
+      html += '<div class="sec-label">Messages (' + msgMatches.length + ')</div>' + messageMatchRows(msgMatches);
+    }
     if (accounts.length){
       html += '<div class="sec-label">Accounts (' + accounts.length + ')</div><div class="acct-list">' + acctRows(accounts) + '</div>';
     }
@@ -1102,7 +1107,7 @@ function exploreResults(){
     if (posts.length){
       html += '<div class="sec-label">Posts (' + posts.length + ')</div><div class="grid">' + posts.map(tileHtml).join('') + '</div>';
     }
-    if (!accounts.length && !posts.length && !reels.length && !songs.length && !hashtags.length){
+    if (!accounts.length && !posts.length && !reels.length && !songs.length && !hashtags.length && !msgMatches.length){
       html = '<div class="empty"><b>' + (loading ? 'Searching…' : 'No results for \u201c' + esc(q) + '\u201d') + '</b>' + (loading ? '' : 'Try a name, username, caption, #hashtag or song.') + '</div>';
     }
     return html;
@@ -1613,12 +1618,71 @@ function conversations(){
   arr.sort(function(a, b){ return new Date(b.last.created_at) - new Date(a.last.created_at); });
   return arr;
 }
+function messageMatchRows(list){
+  return '<ul class="conv-list">' + list.map(function(m){
+    var href = m.kind === 'group' ? '#/group/' + esc(m.groupId) : '#/messages/' + esc(m.handle);
+    var av = m.kind === 'group' ? avatar(m.title || 'G', (m.title || 'G').slice(0, 1).toUpperCase(), 44, '') : avatar(m.handle, m.handle || 'U', 44, m.url || '');
+    return '<li><a class="conv" href="' + href + '">' + av +
+      '<span class="conv-body"><span class="conv-top"><b>' + esc(m.title) + '</b><span class="when">' + rel(m.created_at) + '</span></span>' +
+      '<span class="conv-prev">' + (m.senderName ? esc(m.senderName) + ': ' : '') + esc(String(m.body).slice(0, 90)) + '</span></span></a></li>';
+  }).join('') + '</ul>';
+}
+function localMessageMatches(q){
+  var lq = (q || '').trim().toLowerCase();
+  var out = [];
+  if (!me || !lq) return out;
+  (state.messages || []).forEach(function(m){
+    if (m.deleted_at || !m.body) return;
+    if (String(m.body).toLowerCase().indexOf(lq) === -1) return;
+    var peerId = m.sender === me.id ? m.recipient : m.sender;
+    var prof = profileById(peerId);
+    if (!prof || isBlockedWith(prof.id)) return;
+    out.push({ kind: 'dm', handle: prof.handle, title: '@' + prof.handle, url: prof.avatar_url, senderName: m.sender === me.id ? 'You' : '@' + prof.handle, body: m.body, created_at: m.created_at });
+  });
+  (state.groupMessages || []).forEach(function(m){
+    if (m.deleted_at || !m.body) return;
+    if ((state.groupHiddenIds || new Set()).has(m.id)) return;
+    if (String(m.body).toLowerCase().indexOf(lq) === -1) return;
+    var g = groupById(m.group_id); if (!g) return;
+    var snd = profileById(m.sender);
+    out.push({ kind: 'group', groupId: g.id, title: g.name || 'Group', senderName: snd ? '@' + snd.handle : 'Someone', body: m.body, created_at: m.created_at });
+  });
+  out.sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
+  return out;
+}
 function viewMessages(){
+  return '<div class="page-head"><h1 class="page-title">Messages</h1><a class="btn ghost small" href="#/new-group">New group</a></div>' +
+    '<div class="explore-top" style="padding:4px 12px 6px"><div class="searchbar">' + icon('search') +
+      '<input id="msg-search" type="search" placeholder="Search chats and messages" aria-label="Search chats and messages" value="' + esc(ui.msgQ) + '" autocomplete="off">' +
+      '<button class="search-clear" type="button" data-act="clear-msg-search" aria-label="Clear search" style="' + (ui.msgQ ? 'display:grid' : '') + '">' + icon('close') + '</button>' +
+    '</div></div>' +
+    '<div id="msg-results">' + viewMessagesBody() + '</div>';
+}
+function viewMessagesBody(){
+  var mq = (ui.msgQ || '').trim().toLowerCase();
   var convs = conversations();
   var groups = (state.groups || []).slice().sort(function(a, b){ return new Date(b.created_at) - new Date(a.created_at); });
-  var head = '<div class="page-head"><h1 class="page-title">Messages</h1><a class="btn ghost small" href="#/new-group">New group</a></div>';
-  if (!convs.length && !groups.length) return head + '<div class="empty"><b>No messages yet</b>Open someone\'s profile and tap Message to start a chat, or create a group.</div>';
-  var html = head;
+  var matches = [];
+  if (mq){
+    matches = localMessageMatches(ui.msgQ).slice(0, 30);
+    var hitHandles = {}, hitGroups = {};
+    matches.forEach(function(m){ if (m.kind === 'group') hitGroups[m.groupId] = true; else hitHandles[m.handle] = true; });
+    groups = groups.filter(function(g){
+      return (g.name || '').toLowerCase().indexOf(mq) !== -1 || hitGroups[g.id] ||
+        groupMessagesFor(g.id).some(function(m){ return m.body && m.body.toLowerCase().indexOf(mq) !== -1; });
+    });
+    convs = convs.filter(function(c){
+      return c.profile.handle.toLowerCase().indexOf(mq) !== -1 || (c.profile.name || '').toLowerCase().indexOf(mq) !== -1 || hitHandles[c.profile.handle];
+    });
+  }
+  if (!convs.length && !groups.length && !matches.length){
+    return mq ? '<div class="empty"><b>No chats or messages match \u201c' + esc(ui.msgQ.trim()) + '\u201d</b>Try another word.</div>'
+      : '<div class="empty"><b>No messages yet</b>Open someone\'s profile and tap Message to start a chat, or create a group.</div>';
+  }
+  var html = '';
+  if (matches.length){
+    html += '<div class="sec-label">Messages (' + matches.length + ')</div>' + messageMatchRows(matches);
+  }
   if (groups.length){
     html += '<div class="sec-label">Groups</div><ul class="conv-list">' + groups.map(function(g){
       var last = lastGroupMessage(g.id);
@@ -3505,6 +3569,7 @@ document.addEventListener('click', function(e){
   if (el){
     var act = el.getAttribute('data-act');
     var postId = el.getAttribute('data-post');
+    if (act === 'clear-msg-search'){ ui.msgQ = ''; render(); var mi = document.getElementById('msg-search'); if (mi) mi.focus(); return; }
     if (act === 'clear-search'){ ui.q = ''; ui.search = null; render(); var inp = document.getElementById('q'); if (inp) inp.focus(); return; }
     if (act === 'search-recent'){ ui.q = el.getAttribute('data-q') || ''; ui.search = null; addRecentSearch(ui.q); render(); runSearch(); return; }
     if (act === 'search-tag'){ var tg = el.getAttribute('data-tag') || ''; ui.q = '#' + tg; ui.search = null; addRecentSearch(ui.q); render(); runSearch(); return; }
@@ -3778,6 +3843,14 @@ document.addEventListener('input', function(e){
     if (ui.edit){ ui.edit.zoom = Math.max(1, Math.min(3, Number(t.value) / 100)); editPreview(); }
     return;
   }
+  if (t.id === 'msg-search'){
+    ui.msgQ = t.value;
+    var mr = document.getElementById('msg-results');
+    if (mr) mr.innerHTML = viewMessagesBody();
+    var mclr = t.parentNode ? t.parentNode.querySelector('.search-clear') : null;
+    if (mclr) mclr.style.display = t.value.trim() ? 'grid' : 'none';
+    return;
+  }
   if (t.id === 'ring-vol'){
     try { localStorage.setItem('swet.ringVol', String(Number(t.value) / 100)); } catch (e) {}
     return;
@@ -4027,10 +4100,10 @@ async function deleteStory(id){
 }
 
 /* ---------- update announcement for everyone who already has the app ---------- */
-var APP_VERSION = 'swet-2026-12-29-v14';
+var APP_VERSION = 'swet-2026-12-29-v15';
 var WHATS_NEW = [
-  'Search — the Explore tab now searches everything at once: people (name, username, bio), posts, reels, #hashtags and music.',
-  'Recent searches are saved, trending hashtags show on the Explore page, and a song from search can be added to a post in one tap.'
+  'Message search — there is now a search bar at the top of Messages that looks through your chats and messages (direct and groups).',
+  'The Explore search also shows a Messages section with the matching messages from your chats, and tapping one opens that chat.'
 ];
 function maybeShowWhatsNew(force){
   if (!me) return;
